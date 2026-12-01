@@ -296,12 +296,19 @@ function RepoPicker({ account, onSignOut }: { account: GitHubAccount; onSignOut:
   const [error, setError] = useState<string | null>(null);
   const progress = useSyncProgress(busy);
 
+  // Someone new to Betelgeuse hasn't given the app any repository: GitHub's page for that opens
+  // straight after signing in (once), so it feels like one step instead of an empty list.
+  const sentToInstall = useRef(false);
   const load = useCallback(async () => {
     try {
       const next = await syncApi.github.repos();
       setList(next);
       setLoadError(null);
       if (next.repos.length === 1) setPicked((p) => p ?? next.repos[0].full_name);
+      if (next.repos.length === 0 && !sentToInstall.current) {
+        sentToInstall.current = true;
+        open(next.install_url);
+      }
     } catch (e) {
       setLoadError(String(e));
     }
@@ -362,7 +369,7 @@ function RepoPicker({ account, onSignOut }: { account: GitHubAccount; onSignOut:
         </label>
       )}
       {list && list.repos.length === 0 && (
-        <p className="px-1 py-2 text-[14px] leading-snug text-muted">Betelgeuse can't see any repositories yet. Give it the one your workspace syncs with.</p>
+        <p className="px-1 py-2 text-[14px] leading-snug text-muted">Betelgeuse can't see any repositories yet. Give it the one your workspace syncs with, then come back to this app.</p>
       )}
       {shown.length > 0 && (
         <div className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl border border-line bg-raised">
@@ -389,6 +396,7 @@ function RepoPicker({ account, onSignOut }: { account: GitHubAccount; onSignOut:
           <Plus size={16} /> Give access to {list.repos.length ? "another" : "a"} repository
         </button>
       )}
+      {list && <p className="px-1 pt-2 text-[12px] leading-snug text-faint">After choosing it on GitHub, come back to this app: the list updates on its own.</p>}
       <p className="px-1 pt-2 text-[12px] leading-snug text-faint">Changes are signed as {account.name}. To use a token instead, sign out.</p>
 
       {error && <ErrorNote message={error} />}
