@@ -4,7 +4,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    # 0 turns off version-update PRs. Security updates are separate and still open PRs.
+    open-pull-requests-limit: 0
     groups:
       # Security fixes arrive as one PR, not one per package.
       npm-security:
@@ -22,7 +23,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    # 0 turns off version-update PRs. Security updates are separate and still open PRs.
+    open-pull-requests-limit: 0
     groups:
       cargo-security:
         applies-to: security-updates
@@ -39,6 +41,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # 0 turns off version-update PRs. Security updates are separate and still open PRs.
+    open-pull-requests-limit: 0
     groups:
       actions:
         patterns: ["*"]
