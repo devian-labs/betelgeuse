@@ -17,7 +17,7 @@
     "@betelgeuse/ui": "*",
     "fflate": "^0.8.3",
     "lucide-react": "^1.66.0",
-    "next": "^16.4.3",
+    "next": "^16.4.6",
     "node-diff3": "^3.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
