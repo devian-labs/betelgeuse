@@ -1,6 +1,8 @@
 //! Sync with a git repository (the same one the desktop app pushes to), through libgit2: phones
 //! have no `git` program. The repository is reached over HTTPS with an access token, which is kept
-//! in the app's private storage, outside the workspace (so it is never committed).
+//! in the app's private storage, outside the workspace (so it is never committed). The token is
+//! either one the person pasted, or GitHub's, from signing in with GitHub (see github.rs).
+use crate::github::{self, Tokens};
 use crate::AppState;
 use betelgeuse_core::git::{Commit, GitSettings};
 use betelgeuse_core::git_lib::{self as git, Auth, OnProgress};
@@ -16,10 +18,15 @@ pub struct SyncConfig {
     pub url: String,
     #[serde(default)]
     pub username: String,
+    /// A pasted access token; empty when signed in with GitHub.
+    #[serde(default)]
     pub token: String,
     /// When the last sync finished, in milliseconds since 1970.
     #[serde(default)]
     pub last_sync: Option<u64>,
+    /// GitHub's tokens, when signed in with GitHub instead of a pasted token.
+    #[serde(default)]
+    pub github: Option<Tokens>,
 }
 
 impl SyncConfig {
@@ -29,7 +36,20 @@ impl SyncConfig {
         let progress: OnProgress = Arc::new(move |p| {
             let _ = app.emit("sync-progress", p);
         });
-        Auth { username: self.username.clone(), token: self.token.clone(), progress: Some(progress) }
+        match &self.github {
+            Some(t) => Auth { username: "x-access-token".into(), token: t.access.clone(), progress: Some(progress) },
+            None => Auth { username: self.username.clone(), token: self.token.clone(), progress: Some(progress) },
+        }
+    }
+
+    /// Renews GitHub's access token if it's about to expire, and saves the new one.
+    fn refresh(&mut self, data: &Path) -> Result<(), String> {
+        let Some(tokens) = &self.github else { return Ok(()) };
+        if let Some(fresh) = github::refresh_if_needed(tokens)? {
+            self.github = Some(fresh);
+            write_config(data, Some(self))?;
+        }
+        Ok(())
     }
 }
 
@@ -61,6 +81,8 @@ pub struct SyncStatus {
     configured: bool,
     url: Option<String>,
     username: Option<String>,
+    /// The GitHub account, when signed in with GitHub.
+    github_login: Option<String>,
     last_sync: Option<u64>,
     /// Pages changed on this phone since the last sync.
     changes: usize,
@@ -93,6 +115,7 @@ pub async fn sync_status(state: State<'_, AppState>) -> Result<SyncStatus, Strin
             configured: config.is_some(),
             url: config.as_ref().map(|c| c.url.clone()),
             username: config.as_ref().map(|c| c.username.clone()).filter(|u| !u.is_empty()),
+            github_login: config.as_ref().and_then(|c| c.github.as_ref()).map(|t| t.login.clone()),
             last_sync: config.and_then(|c| c.last_sync),
             changes,
             git: git::settings(&workspace).ok(),
@@ -108,21 +131,55 @@ pub async fn sync_status(state: State<'_, AppState>) -> Result<SyncStatus, Strin
 pub async fn sync_connect(app: AppHandle, state: State<'_, AppState>, url: String, username: String, token: String, name: String, email: String) -> Result<String, String> {
     let (workspace, data, lock) = (state.workspace.clone(), state.data.clone(), state.lock.clone());
     tauri::async_runtime::spawn_blocking(move || {
-        let url = git::https_url(&url)?;
-        let config = SyncConfig { url: url.clone(), username: username.trim().into(), token: token.trim().into(), last_sync: None };
-        let _writes = lock.lock().unwrap();
-        git::ensure_repo(&workspace)?;
-        if !name.trim().is_empty() || !email.trim().is_empty() {
-            git::set_identity(&workspace, &name, &email)?;
-        }
-        let keep = |rel: &str, bytes: &[u8]| !crate::is_untouched_welcome(&workspace, rel, bytes);
-        let message = git::connect(&workspace, &url, &config.auth(&app), &keep)?;
-        crate::changed(&app, &[]);
-        write_config(&data, Some(&SyncConfig { last_sync: Some(now_ms()), ..config }))?;
+        let config = SyncConfig { url: git::https_url(&url)?, username: username.trim().into(), token: token.trim().into(), ..Default::default() };
+        connect(&app, &workspace, &data, &lock, config, &name, &email)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Connects to `repo` ("owner/name") as the person who just signed in with GitHub. Changes are
+/// signed with their GitHub name and email, unless `name` or `email` say otherwise.
+#[tauri::command]
+pub async fn sync_connect_github(app: AppHandle, state: State<'_, AppState>, repo: String, name: String, email: String) -> Result<String, String> {
+    let (workspace, data, lock) = (state.workspace.clone(), state.data.clone(), state.lock.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let (tokens, gh_name, gh_email) = github::signed_in()?;
+        let or = |typed: String, theirs: String| if typed.trim().is_empty() { theirs } else { typed };
+        let config = SyncConfig { url: git::https_url(&format!("https://github.com/{}.git", repo.trim()))?, github: Some(tokens), ..Default::default() };
+        let message = connect(&app, &workspace, &data, &lock, config, &or(name, gh_name), &or(email, gh_email))?;
+        github::forget_sign_in();
         Ok(message)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// After signing in with GitHub again (once GitHub signed the person out): the same repository,
+/// with the new tokens.
+#[tauri::command]
+pub fn sync_use_github_sign_in(state: State<AppState>) -> Result<(), String> {
+    let mut config = read_config(&state.data).ok_or("Sync isn't set up")?;
+    let (tokens, _, _) = github::signed_in()?;
+    config.github = Some(tokens);
+    config.token.clear();
+    write_config(&state.data, Some(&config))?;
+    github::forget_sign_in();
+    Ok(())
+}
+
+/// The first sync: the welcome pages this app started with stay behind unless they were edited.
+fn connect(app: &AppHandle, workspace: &Path, data: &Path, lock: &std::sync::Mutex<()>, config: SyncConfig, name: &str, email: &str) -> Result<String, String> {
+    let _writes = lock.lock().unwrap();
+    git::ensure_repo(workspace)?;
+    if !name.trim().is_empty() || !email.trim().is_empty() {
+        git::set_identity(workspace, name, email)?;
+    }
+    let keep = |rel: &str, bytes: &[u8]| !crate::is_untouched_welcome(workspace, rel, bytes);
+    let message = git::connect(workspace, &config.url, &config.auth(app), &keep)?;
+    crate::changed(app, &[]);
+    write_config(data, Some(&SyncConfig { last_sync: Some(now_ms()), ..config }))?;
+    Ok(message)
 }
 
 /// Pulls what changed elsewhere and pushes what changed here.
@@ -131,6 +188,7 @@ pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<Sync
     let (workspace, data, lock) = (state.workspace.clone(), state.data.clone(), state.lock.clone());
     tauri::async_runtime::spawn_blocking(move || {
         let mut config = read_config(&data).ok_or("Sync isn't set up")?;
+        config.refresh(&data)?;
         let auth = config.auth(&app);
         // The network first, with page edits still going on; the merge with them held off.
         git::fetch(&workspace, &auth)?;
@@ -158,6 +216,7 @@ pub fn sync_disconnect(state: State<AppState>) -> Result<(), String> {
     if Path::new(&state.workspace).join(".git").exists() {
         git::disconnect(&state.workspace)?;
     }
+    github::forget_sign_in();
     write_config(&state.data, None)
 }
 
