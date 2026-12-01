@@ -1,0 +1,1 @@
+Notes, docs and databases as Markdown files you own, synced through git.

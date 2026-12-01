@@ -1,0 +1,27 @@
+Betelgeuse is a beautiful workspace for notes, docs and databases that stays yours. Every page is a plain Markdown file in a folder you own, so your notes still work without Betelgeuse.
+
+EASY TO USE
+• Write with headings, to-dos, callouts, tables, columns and more.
+• Link pages to each other and tag them.
+• Build databases with table, board and calendar views to track tasks, projects and anything else.
+• Search across every page in an instant.
+
+YOUR FILES, YOUR REPOSITORY
+• Pages are Markdown files, saved to git as you go.
+• Open them in any editor, any time. No lock-in, no proprietary format.
+• Nothing is stored on our servers: your pages, their names and your repositories never reach us.
+
+ON EVERY DEVICE
+• Connect a private git repository (for example on GitHub) and your phone syncs with your computer in the background.
+• A page changed in two places keeps both versions, so nothing is lost.
+• Works offline. Changes sync when you're back online.
+
+MAKE IT YOURS
+• Light, dark and black themes, three palettes and six accent colours.
+• Install plugins from the plugin store, such as Finance for budgets and net worth, or Media Library for your project files.
+
+PRIVATE BY DESIGN
+• No account needed.
+• The app sends anonymous usage counts and error reports so we know what breaks, and you can turn them off in one place under Settings → Privacy.
+
+Betelgeuse is open source under the MIT licence. Desktop versions for macOS, Windows and Linux are available at betelgeuse.pro.
