@@ -7,6 +7,8 @@ export type SyncStatus = {
   configured: boolean;
   url: string | null;
   username: string | null;
+  /** The GitHub account, when signed in with GitHub instead of a pasted token. */
+  github_login: string | null;
   /** Milliseconds since 1970. */
   last_sync: number | null;
   /** Pages changed on this phone since the last sync. */
@@ -17,9 +19,23 @@ export type SyncResult = { updated: boolean; conflicts: string[]; last_sync: num
 /** How far a download ("index" is unpacking what arrived) or upload has got. */
 export type SyncProgress = { phase: "download" | "index" | "upload"; done: number; total: number; bytes: number };
 
+export type GitHubAccount = { login: string; name: string; email: string };
+export type DeviceCode = { user_code: string; verification_uri: string; interval: number; expires_in: number };
+export type SignInCheck = { state: "waiting"; interval: number } | { state: "done"; account: GitHubAccount };
+export type GitHubRepo = { full_name: string; private: boolean; description: string | null };
+
 export const syncApi = {
   status: () => invoke<SyncStatus>("sync_status"),
   connect: (p: { url: string; username: string; token: string; name: string; email: string }) => invoke<string>("sync_connect", p),
+  /** Connects to "owner/name" as the person who just signed in with GitHub. */
+  connectGitHub: (p: { repo: string; name: string; email: string }) => invoke<string>("sync_connect_github", p),
+  /** Keeps the repository, with the tokens of a new GitHub sign-in. */
+  useGitHubSignIn: () => invoke<void>("sync_use_github_sign_in"),
+  github: {
+    signIn: () => invoke<DeviceCode>("github_sign_in"),
+    check: (interval: number) => invoke<SignInCheck>("github_sign_in_check", { interval }),
+    repos: () => invoke<{ repos: GitHubRepo[]; install_url: string }>("github_repos"),
+  },
   now: () => invoke<SyncResult>("sync_now"),
   disconnect: () => invoke<void>("sync_disconnect"),
 };

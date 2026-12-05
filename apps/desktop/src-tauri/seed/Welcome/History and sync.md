@@ -40,8 +40,10 @@ Betelgeuse uses the git installed on your computer and its credentials, such as 
 
 The Betelgeuse phone app syncs with the same repository:
 
-1. On your phone, open **Settings → Sync** and paste the repository's HTTPS address.
-2. Paste an access token from your git host (the app links to the page that makes one) and tap **Connect**.
+1. On your phone, open **Settings → Sync** and tap **Sign in with GitHub**.
+2. Enter the code it shows on GitHub, choose the repository, and tap **Connect**. If it isn't in the list, tap **Give access to another repository**.
+
+For GitLab, Bitbucket or another host, tap **Use an access token instead**: paste the repository's HTTPS address and an access token from your host (the app links to the page that makes one).
 
 Your pages download, and from then on the phone syncs every couple of minutes while it's open, and soon after you change something.
 

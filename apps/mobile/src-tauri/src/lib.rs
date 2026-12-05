@@ -3,6 +3,7 @@
 //! shared React code (editor, databases) works unchanged.
 //!
 //! The workspace lives in the app's private storage, and syncs with a git repository (see sync.rs).
+mod github;
 mod plugin_host;
 mod sync;
 
@@ -254,6 +255,11 @@ pub fn run() {
             backlinks,
             sync::sync_status,
             sync::sync_connect,
+            sync::sync_connect_github,
+            sync::sync_use_github_sign_in,
+            github::github_sign_in,
+            github::github_sign_in_check,
+            github::github_repos,
             sync::sync_now,
             sync::sync_disconnect,
             sync::git_log,
