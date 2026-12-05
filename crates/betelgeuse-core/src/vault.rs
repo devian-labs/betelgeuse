@@ -2,6 +2,7 @@
 //! sub-page of `A.md`, so a nested page tree maps 1:1 onto folders that
 //! Obsidian, git and any agent can read without Betelgeuse running.
 
+use crate::frontmatter::{self, Frontmatter};
 use serde::Serialize;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -86,19 +87,22 @@ pub fn title_of(rel: &str) -> String {
 /// place may share a name ("Salary" every month): their files are numbered ("Salary 2.md") and the
 /// name is kept in `title`.
 pub fn page_title(rel: &str, fm: &str) -> String {
-    fm_string(fm, "title").filter(|t| !t.trim().is_empty()).unwrap_or_else(|| title_of(rel))
+    page_title_of(rel, &frontmatter::parse(fm))
 }
 
-/// A top-level string value, reading the double-quoted (JSON-escaped) form `set_fm_string` writes.
+/// A page's name from its parsed frontmatter (see `page_title`).
+pub fn page_title_of(rel: &str, fm: &Frontmatter) -> String {
+    fm_text(fm, "title").map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| title_of(rel))
+}
+
+/// A top-level value as text (numbers and booleans as written); `None` when missing or empty.
+fn fm_text(fm: &Frontmatter, key: &str) -> Option<String> {
+    fm.get(key).and_then(frontmatter::as_text).filter(|s| !s.is_empty())
+}
+
+/// A top-level string value.
 fn fm_string(fm: &str, key: &str) -> Option<String> {
-    fm.lines().find_map(|l| {
-        let (k, v) = l.split_once(':')?;
-        if l.starts_with([' ', '\t']) || k.trim() != key {
-            return None;
-        }
-        let v = v.trim();
-        (!v.is_empty()).then(|| serde_json::from_str::<String>(v).unwrap_or_else(|_| unquote(v)))
-    })
+    fm_text(&frontmatter::parse(fm), key)
 }
 
 /// `content` with top-level frontmatter `key` set to the string `value`, or removed (`None`). An
@@ -125,7 +129,9 @@ fn keep_name(vault: &Path, rel: &str, name: &str) -> Result<(), String> {
     let want = (title_of(rel) != name).then_some(name);
     let current = fm_string(split_frontmatter(&content).0, "title");
     if current.as_deref() != want {
-        write_note(vault, rel, &set_fm_string(&content, "title", want))?;
+        let mut patch = Frontmatter::new();
+        patch.insert("title".into(), want.map_or(serde_json::Value::Null, |n| n.into()));
+        write_note(vault, rel, &frontmatter::patch_content(&content, &patch)?)?;
     }
     Ok(())
 }
@@ -147,69 +153,41 @@ pub fn split_frontmatter(content: &str) -> (&str, &str) {
     ("", content)
 }
 
-fn unquote(v: &str) -> String {
-    let v = v.trim();
-    v.strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .or_else(|| v.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
-        .unwrap_or(v)
-        .to_string()
-}
+// Frontmatter is YAML, read by `frontmatter::parse` (the same reader the MCP server uses). These
+// read one key from frontmatter text; to read several, parse once and use `frontmatter::as_*`.
 
-/// Minimal YAML reader for the scalar and list keys Betelgeuse cares about.
+/// A top-level scalar as text, e.g. `icon: 🚀`.
 pub fn fm_value(fm: &str, key: &str) -> Option<String> {
-    fm.lines().find_map(|l| {
-        let (k, v) = l.split_once(':')?;
-        (k.trim() == key && !v.trim().is_empty()).then(|| unquote(v))
-    })
+    fm_string(fm, key)
 }
 
+/// `true`/`false` (or `yes`/`no`).
 pub fn fm_bool(fm: &str, key: &str) -> Option<bool> {
-    match fm_value(fm, key)?.to_ascii_lowercase().as_str() {
-        "true" | "yes" => Some(true),
-        "false" | "no" => Some(false),
-        _ => None,
-    }
+    frontmatter::parse(fm).get(key).and_then(frontmatter::as_flag)
 }
 
 /// A finite number, e.g. `order: 2.5`; anything else reads as `None`.
 pub fn fm_number(fm: &str, key: &str) -> Option<f64> {
-    fm_value(fm, key)?.parse::<f64>().ok().filter(|n| n.is_finite())
+    frontmatter::parse(fm).get(key).and_then(frontmatter::as_number)
 }
 
+/// A list (`[a, b]` or one `- item` per line); a single value is a list of one.
 pub fn fm_list(fm: &str, key: &str) -> Vec<String> {
-    let mut lines = fm.lines();
-    while let Some(l) = lines.next() {
-        let Some((k, v)) = l.split_once(':') else { continue };
-        if k.trim() != key {
-            continue;
-        }
-        let v = v.trim();
-        if let Some(inner) = v.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            return inner.split(',').map(unquote).filter(|s| !s.is_empty()).collect();
-        }
-        if !v.is_empty() {
-            return vec![unquote(v)];
-        }
-        return lines
-            .map_while(|l| l.trim_start().strip_prefix("- ").map(unquote))
-            .collect();
-    }
-    Vec::new()
+    frontmatter::parse(fm).get(key).map(frontmatter::as_list).unwrap_or_default()
 }
 
 fn meta_for(vault: &Path, abs: &Path) -> NoteMeta {
     let rel = rel_string(vault, abs);
     let content = fs::read_to_string(abs).unwrap_or_default();
-    let (fm, _) = split_frontmatter(&content);
+    let fm = frontmatter::parse(split_frontmatter(&content).0);
     let (modified, created) = times(abs);
     NoteMeta {
-        title: page_title(&rel, fm),
-        icon: fm_value(fm, "icon"),
-        tags: fm_list(fm, "tags"),
-        kind: fm_value(fm, "type"),
-        ai: fm_bool(fm, "ai"),
-        order: fm_number(fm, "order"),
+        title: page_title_of(&rel, &fm),
+        icon: fm_text(&fm, "icon"),
+        tags: fm.get("tags").map(frontmatter::as_list).unwrap_or_default(),
+        kind: fm_text(&fm, "type"),
+        ai: fm.get("ai").and_then(frontmatter::as_flag),
+        order: fm.get("order").and_then(frontmatter::as_number),
         path: rel,
         modified,
         created,
@@ -351,13 +329,26 @@ pub fn create_note(vault: &Path, parent: Option<&str>, title: &str) -> Result<St
     Ok(rel)
 }
 
+/// Where a page ended up, and every path a change touched (files and the sub-page folders that
+/// moved), for committing just those.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Changed {
+    pub path: String,
+    pub touched: Vec<String>,
+}
+
 /// Renames a note: its file (and sub-page folder) takes the new name where that's free, links
 /// to it follow, and the name goes in its frontmatter where the file had to be numbered.
 pub fn rename_note(vault: &Path, rel: &str, new_title: &str) -> Result<String, String> {
+    rename_note_tracked(vault, rel, new_title).map(|c| c.path)
+}
+
+/// `rename_note`, also saying which paths it touched.
+pub fn rename_note_tracked(vault: &Path, rel: &str, new_title: &str) -> Result<Changed, String> {
     let name = name_from(new_title);
     let current = page_title(rel, split_frontmatter(&read_note(vault, rel)?).0);
     if name == current {
-        return Ok(rel.to_string());
+        return Ok(Changed { path: rel.to_string(), touched: vec![] });
     }
     let old_title = title_of(rel);
     let dir = rel.rsplit_once('/').map_or("", |(d, _)| d);
@@ -365,30 +356,38 @@ pub fn rename_note(vault: &Path, rel: &str, new_title: &str) -> Result<String, S
     let new_rel = if stem == old_title { rel.to_string() } else { unique_path(vault, dir, &stem, Some(rel)) };
     if new_rel == rel {
         keep_name(vault, rel, &name)?;
-        return Ok(new_rel);
+        return Ok(Changed { path: new_rel, touched: vec![rel.to_string()] });
     }
+    let mut touched = vec![rel.to_string(), new_rel.clone()];
     let final_title = title_of(&new_rel);
     fs::rename(resolve(vault, rel)?, resolve(vault, &new_rel)?).map_err(|e| e.to_string())?;
     let old_children = vault.join(children_dir(rel));
     if old_children.is_dir() {
         fs::rename(old_children, vault.join(children_dir(&new_rel))).map_err(|e| e.to_string())?;
+        touched.extend([children_dir(rel).to_string(), children_dir(&new_rel).to_string()]);
     }
     for file in markdown_files(vault) {
         let Ok(text) = fs::read_to_string(&file) else { continue };
         // Path links (`[[Areas/Old]]`, as relations name their database) follow too.
         let updated = rewrite_link_paths(&text, children_dir(rel), children_dir(&new_rel));
         let updated = rewrite_links(&updated, &old_title, &final_title);
-        if updated != text {
-            let _ = fs::write(&file, updated);
+        if updated != text && fs::write(&file, updated).is_ok() {
+            touched.push(rel_string(vault, &file));
         }
     }
     keep_name(vault, &new_rel, &name)?;
-    Ok(new_rel)
+    touched.dedup();
+    Ok(Changed { path: new_rel, touched })
 }
 
 /// Moves a page (and its sub-pages) into the folder `dest_dir`: another page's sub-page folder, or
 /// "" for the top level. Links that name the page or a sub-page by path follow it. Returns the new path.
 pub fn move_note(vault: &Path, rel: &str, dest_dir: &str) -> Result<String, String> {
+    move_note_tracked(vault, rel, dest_dir).map(|c| c.path)
+}
+
+/// `move_note`, also saying which paths it touched.
+pub fn move_note_tracked(vault: &Path, rel: &str, dest_dir: &str) -> Result<Changed, String> {
     let dest_dir = dest_dir.trim_matches('/');
     let own = children_dir(rel);
     let inside = |d: &str| d.eq_ignore_ascii_case(own) || d.to_lowercase().starts_with(&format!("{}/", own.to_lowercase()));
@@ -397,7 +396,7 @@ pub fn move_note(vault: &Path, rel: &str, dest_dir: &str) -> Result<String, Stri
     }
     let dir = rel.rsplit_once('/').map_or("", |(d, _)| d);
     if dir == dest_dir {
-        return Ok(rel.to_string());
+        return Ok(Changed { path: rel.to_string(), touched: vec![] });
     }
     if !dest_dir.is_empty() {
         resolve(vault, dest_dir)?;
@@ -408,9 +407,11 @@ pub fn move_note(vault: &Path, rel: &str, dest_dir: &str) -> Result<String, Stri
     let to = resolve(vault, &new_rel)?;
     fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;
     fs::rename(resolve(vault, rel)?, &to).map_err(|e| e.to_string())?;
+    let mut touched = vec![rel.to_string(), new_rel.clone()];
     let old_children = vault.join(own);
     if old_children.is_dir() {
         fs::rename(old_children, vault.join(children_dir(&new_rel))).map_err(|e| e.to_string())?;
+        touched.extend([own.to_string(), children_dir(&new_rel).to_string()]);
     }
     // A folder left empty (the page was its only content) goes too.
     if !dir.is_empty() {
@@ -424,13 +425,14 @@ pub fn move_note(vault: &Path, rel: &str, dest_dir: &str) -> Result<String, Stri
         if new_title != title {
             updated = rewrite_links(&updated, &title, &new_title);
         }
-        if updated != text {
-            let _ = fs::write(&file, updated);
+        if updated != text && fs::write(&file, updated).is_ok() {
+            touched.push(rel_string(vault, &file));
         }
     }
     // Numbered to fit in ("Plan 2.md"), it's still called what it was.
     keep_name(vault, &new_rel, &name)?;
-    Ok(new_rel)
+    touched.dedup();
+    Ok(Changed { path: new_rel, touched })
 }
 
 // ---------- Trash ----------
@@ -460,6 +462,11 @@ fn now_millis() -> u64 {
 
 /// Moves a page and its sub-pages to the trash. Returns the trash item's id.
 pub fn delete_note(vault: &Path, rel: &str) -> Result<String, String> {
+    delete_note_tracked(vault, rel).map(|(id, _)| id)
+}
+
+/// `delete_note`, also saying which paths left the workspace: the page and its sub-page folder.
+pub fn delete_note_tracked(vault: &Path, rel: &str) -> Result<(String, Vec<String>), String> {
     let src = resolve(vault, rel)?;
     if !src.is_file() {
         return Err(format!("no such page: {rel}"));
@@ -472,13 +479,15 @@ pub fn delete_note(vault: &Path, rel: &str) -> Result<String, String> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = rel.rsplit('/').next().unwrap_or(rel);
     fs::rename(&src, dir.join(file)).map_err(|e| e.to_string())?;
+    let mut moved = vec![rel.to_string()];
     let children = vault.join(children_dir(rel));
     if children.is_dir() {
         fs::rename(&children, dir.join(children_dir(file))).map_err(|e| e.to_string())?;
+        moved.push(children_dir(rel).to_string());
     }
     let meta = serde_json::json!({ "original": rel, "deleted": now_millis() });
     fs::write(dir.join("meta.json"), meta.to_string()).map_err(|e| e.to_string())?;
-    Ok(id)
+    Ok((id, moved))
 }
 
 fn trash_meta(dir: &Path) -> Option<(String, u64)> {
@@ -915,7 +924,7 @@ mod tests {
         assert_eq!((a.as_str(), b.as_str(), c.as_str()), ("Budget/Salary.md", "Budget/Salary 2.md", "Budget/Salary 3.md"));
         assert!(names(&dir).iter().all(|(_, t)| t == "Salary"));
         assert_eq!(read_note(&dir, &a).unwrap(), "", "a name that fits its file needs no frontmatter");
-        assert_eq!(read_note(&dir, &b).unwrap(), "---\ntitle: \"Salary\"\n---\n");
+        assert_eq!(read_note(&dir, &b).unwrap(), "---\ntitle: Salary\n---\n");
 
         // Renamed to a name that's free, the file follows and the frontmatter goes.
         write_note(&dir, &b, "---\ntitle: \"Salary\"\nAmount: 10\n---\nBody\n").unwrap();

@@ -6,16 +6,15 @@ type: database
   "properties": [
     {
       "name": "Status",
+      "type": "status",
       "options": [
         {
-          "color": "blue",
-          "name": "Reading"
+          "name": "Reading",
+          "color": "blue"
         }
-      ],
-      "type": "status"
+      ]
     }
   ],
-  "title": "Book",
   "views": [
     {
       "id": "table",
@@ -23,11 +22,12 @@ type: database
       "type": "table"
     },
     {
-      "groupBy": "Status",
       "id": "board",
       "name": "Board",
-      "type": "board"
+      "type": "board",
+      "groupBy": "Status"
     }
-  ]
+  ],
+  "title": "Book"
 }
 ```

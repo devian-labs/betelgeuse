@@ -8,6 +8,10 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 
+// BETELGEUSE_MCP_BIN runs the same suite against a built server binary (the Rust one) instead of dist/index.js.
+const server = process.env.BETELGEUSE_MCP_BIN
+  ? { command: path.resolve(process.env.BETELGEUSE_MCP_BIN), args: [] }
+  : { command: "node", args: [path.resolve("dist/index.js")] };
 const vault = mkdtempSync(path.join(os.tmpdir(), "betelgeuse-test-"));
 const git = (...a) => execFileSync("git", ["-C", vault, ...a], { encoding: "utf8" });
 let client;
@@ -35,7 +39,7 @@ before(async () => {
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
   client = new Client({ name: "test-agent", version: "1.0.0" });
   await client.connect(
-    new StdioClientTransport({ command: "node", args: [path.resolve("dist/index.js"), "--workspace", vault], stderr: "ignore" }),
+    new StdioClientTransport({ ...server, args: [...server.args, "--workspace", vault], stderr: "ignore" }),
   );
 });
 

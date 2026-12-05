@@ -129,6 +129,13 @@ jobs:
         working-directory: apps/mobile
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # The Rust MCP server passes the same end-to-end suite as the Node one.
+      - run: cargo build -p betelgeuse-mcp
+      - name: MCP end-to-end tests (Rust server)
+        run: node --test test/*.test.mjs
+        working-directory: packages/mcp
+        env:
+          BETELGEUSE_MCP_BIN: ../../target/debug/betelgeuse-mcp
 
   android:
     name: Android build
