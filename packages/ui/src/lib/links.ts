@@ -8,7 +8,6 @@ export const LINKS = {
   website: "https://betelgeuse.pro",
   privacy: "https://betelgeuse.pro/privacy/",
   devianlabs: "https://devianlabs.com",
-  node: "https://nodejs.org/en/download",
 };
 
 export const open = (url: string) => platform().openUrl(url);

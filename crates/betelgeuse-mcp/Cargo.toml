@@ -19,3 +19,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std", "net
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+
+[dev-dependencies]
+rmcp = { version = "3.12", features = ["client", "transport-child-process"] }
+tokio = { version = "1", features = ["process"] }
+tempfile = "3"
+regex = "1"

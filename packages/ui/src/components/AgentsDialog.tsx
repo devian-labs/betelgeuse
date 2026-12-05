@@ -19,7 +19,6 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { Toggle } from "../database/PropertyMenu";
 import { api, type McpInfo } from "../lib/api";
-import { LINKS, open } from "../lib/links";
 import { Modal } from "./Modal";
 
 type Tool = { name: string; desc: string; icon: ReactNode };
@@ -58,11 +57,10 @@ export function AgentsDialog({ onClose }: { onClose: () => void }) {
 
   const q = (s: string) => JSON.stringify(s);
   const flags = readOnly ? ["--read-only"] : [];
-  // Full path to Node: Claude Desktop and other GUI apps don't see your shell's PATH.
-  const node = info.node_path ?? "node";
-  const args = [info.server_path, "--workspace", info.vault, ...flags];
-  const json = JSON.stringify({ mcpServers: { betelgeuse: { command: node, args } } }, null, 2);
-  const cli = `${node === "node" ? "node" : q(node)} ${q(info.server_path)} --workspace ${q(info.vault)}${readOnly ? " --read-only" : ""}`;
+  // The server is one program inside the app; its full path works in every client.
+  const args = ["--workspace", info.vault, ...flags];
+  const json = JSON.stringify({ mcpServers: { betelgeuse: { command: info.server_path, args } } }, null, 2);
+  const cli = `${q(info.server_path)} --workspace ${q(info.vault)}${readOnly ? " --read-only" : ""}`;
 
   const clients: Client[] = [
     {
@@ -140,18 +138,9 @@ export function AgentsDialog({ onClose }: { onClose: () => void }) {
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
           {!info.built && (
             <div className="mb-4 rounded-lg bg-[var(--c-orange-bg)] px-3.5 py-2.5 text-sm text-ink">
-              The server hasn't been built yet. Run <Kbd>npm run mcp:build</Kbd> in the Betelgeuse folder.
+              The server hasn't been built yet. Run <Kbd>npm run mcp:build</Kbd> in the Betelgeuse folder, then reopen this.
             </div>
           )}
-          {info.built && !info.node_path && (
-            <div className="mb-4 flex items-center gap-3 rounded-lg bg-[var(--c-orange-bg)] px-3.5 py-2.5 text-sm text-ink">
-              <span className="flex-1">The MCP server runs on Node.js 20 or newer, which wasn't found on this computer.</span>
-              <button onClick={() => open(LINKS.node)} className="shrink-0 rounded-md bg-raised px-2.5 py-1 text-xs font-medium text-ink hover:bg-hover">
-                Get Node.js
-              </button>
-            </div>
-          )}
-
           {/* Client picker */}
           <div className="grid grid-cols-4 gap-2">
             {clients.map((c) => (

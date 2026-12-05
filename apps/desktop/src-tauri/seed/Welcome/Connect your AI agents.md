@@ -17,17 +17,20 @@ Click **Connect agents** in the sidebar, or **Settings → AI agents → Connect
 
 Turn on **read-only** to give an agent the reading tools only.
 
-> [!orange] 🔧
-> The server needs Node.js 20 or newer. If the dialog says the server isn't built yet, run `npm run mcp:build` in the Betelgeuse folder.
+The server is part of the app: there's nothing else to install. If you built Betelgeuse from source and the dialog says the server isn't built yet, run `npm run mcp:build` in the Betelgeuse folder.
 
 <details>
 <summary>Running the server by hand</summary>
 
+The dialog shows where the server is on your computer, for example `/Applications/Betelgeuse.app/Contents/MacOS/betelgeuse-mcp` on a Mac.
+
 ```bash
-node packages/mcp/dist/index.js --workspace ~/Betelgeuse              # stdio
-node packages/mcp/dist/index.js --workspace ~/Betelgeuse --http 3917  # http://127.0.0.1:3917/mcp
-node packages/mcp/dist/index.js --workspace ~/Betelgeuse --read-only  # read tools only
+betelgeuse-mcp --workspace ~/Betelgeuse              # stdio
+betelgeuse-mcp --workspace ~/Betelgeuse --http 3917  # http://127.0.0.1:3917/mcp
+betelgeuse-mcp --workspace ~/Betelgeuse --read-only  # read tools only
 ```
+
+Over HTTP the server only answers this computer. To serve other computers, add `--host 0.0.0.0 --token <secret>`; clients then send the header `Authorization: Bearer <secret>`.
 
 </details>
 
@@ -44,6 +47,7 @@ node packages/mcp/dist/index.js --workspace ~/Betelgeuse --read-only  # read too
 | `create_note`    | Create a page, optionally as a sub-page                              |
 | `update_note`    | Append, prepend or replace a page's text, and change its frontmatter |
 | `rename_note`    | Rename a page and update every link to it                            |
+| `move_note`      | Move a page and its sub-pages under another page                     |
 | `delete_note`    | Move a page to the Trash                                             |
 
 Pages are also available to agents as `betelgeuse://note/{path}` resources, and the server tells agents how this workspace works: frontmatter, wikilinks, sub-pages and databases.

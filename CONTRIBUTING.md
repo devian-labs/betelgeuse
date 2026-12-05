@@ -47,7 +47,7 @@ npm run android -w @betelgeuse/mobile    # Android emulator (or a connected phon
 | `packages/ui/` | The interface all three apps share: the editor (`src/editor/`), databases (`src/database/`), sidebar and settings, and the plugin runtime. It reaches its host only through `src/platform/`, and must not import `@tauri-apps/*` anywhere else. |
 | `apps/lander/` | The website ([betelgeuse.pro](https://betelgeuse.pro)). Run it with `npm run lander`. |
 | `crates/betelgeuse-core/` | The workspace engine every app shares (Rust): pages, frontmatter, databases, links, trash and git. |
-| `packages/mcp/` | The MCP server that AI agents connect to. The desktop app bundles it. |
+| `crates/betelgeuse-mcp/` | The MCP server that AI agents connect to (Rust, on the core). The desktop app bundles it; `tests/e2e.rs` drives it as an agent would. |
 | `docs/content/` | The website's docs: installing, plugins, moving from Notion and Obsidian. |
 | `brand/`, `scripts/` | Logos, the install-from-source scripts, versioning, plugin packaging and the daily stats (`scripts/stats.mjs`). |
 
@@ -56,8 +56,8 @@ New clients (a browser extension, say) go in `apps/`. Code shared between them g
 ## A few rules
 
 - **Keep files readable.** Everything Betelgeuse saves must be plain Markdown that a person could edit by hand. A new block needs a Markdown form and a test in `apps/desktop/tests/markdown.test.mjs`.
-- **Keep the app and the MCP server in sync.** Changes to how pages, links or AI visibility work go in `crates/betelgeuse-core/src/vault.rs`, `packages/mcp/src/vault.ts` and `apps/web/lib/vault.ts`.
-- **Agents never see hidden pages.** New MCP tools must read pages through `Vault.files()` or `Vault.find()`.
+- **Keep the apps in sync.** Changes to how pages, links or AI visibility work go in `crates/betelgeuse-core/` (the desktop app and the MCP server) and `apps/web/lib/vault.ts`.
+- **Agents never see hidden pages.** New MCP tools must reach pages through `Workspace::files()` or `Workspace::find()` (`crates/betelgeuse-mcp/src/workspace.rs`).
 - **Keep pull requests small**, and add light and dark screenshots for UI changes.
 - **Telemetry never carries content.** Usage events (`track()` in `packages/ui/src/lib/telemetry.ts`) take only counts, versions and fixed labels: never a page's text, name or path, a folder, a repository or a person. Errors go through `scrub()` (`packages/ui/src/lib/scrub.ts`, with tests in `apps/desktop/tests/scrub.test.mjs`). Anything new that's sent must be described on the [privacy page](apps/lander/app/privacy/page.tsx) in the same pull request.
 

@@ -44,10 +44,10 @@ git clone https://github.com/devian-labs/betelgeuse && cd betelgeuse
 
 ## Connect your AI agents
 
-Click **Connect agents** in the sidebar and copy the setup for Claude Code, Claude Desktop, Cursor or any other MCP client. It shows the exact command for your install. From a source checkout, it looks like this:
+Click **Connect agents** in the sidebar and copy the setup for Claude Code, Claude Desktop, Cursor or any other MCP client. The server comes with the app, so there's nothing else to install. On a Mac, for example:
 
 ```sh
-claude mcp add betelgeuse -- node /path/to/betelgeuse/packages/mcp/dist/index.js --workspace ~/Betelgeuse
+claude mcp add betelgeuse -- /Applications/Betelgeuse.app/Contents/MacOS/betelgeuse-mcp --workspace ~/Betelgeuse
 ```
 
 Every change an agent makes is saved as its own git commit, so you can review or undo it. Hide any page from agents in its `•••` menu. [More about agents](apps/desktop/src-tauri/seed/Welcome/Connect%20your%20AI%20agents.md).

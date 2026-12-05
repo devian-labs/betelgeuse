@@ -567,7 +567,7 @@ export async function openApp(browser, { theme, workspace, histories, localStora
     files: workspace,
     histories,
     vault: VAULT,
-    mcp: { server_path: "/Applications/Betelgeuse.app/Contents/Resources/mcp/betelgeuse-mcp.mjs", built: true, node_path: "/opt/homebrew/bin/node" },
+    mcp: { server_path: "/Applications/Betelgeuse.app/Contents/MacOS/betelgeuse-mcp", built: true },
     git: { branch: "main", remote_url: "git@github.com:maya/notes.git", user_name: ME, user_email: "maya@example.com", commits: 214 },
   });
   await page.addInitScript((css) => (window.__shotCss = css), (still ? STILL_CSS : "") + BASE_CSS);

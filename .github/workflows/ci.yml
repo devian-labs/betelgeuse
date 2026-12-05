@@ -70,12 +70,11 @@ jobs:
       # next-env.d.ts is written on the first build; the web app's types need it first.
       - run: npx next typegen
         working-directory: apps/web
-      - run: npm run typecheck -w @betelgeuse/desktop -w @betelgeuse/mobile -w @betelgeuse/web -w betelgeuse-mcp
+      - run: npm run typecheck -w @betelgeuse/desktop -w @betelgeuse/mobile -w @betelgeuse/web
       # Every plugin in plugins/ typechecks and builds against the plugin API.
       - run: npm run plugins
       - run: node --import tsx --test tests/*.test.mjs
         working-directory: apps/desktop
-      - run: npm test -w betelgeuse-mcp
       - run: npm test -w @betelgeuse/web
       # The release build writes the third-party notices first, through `npm ls`, which fails on a lockfile
       # npm can't fully resolve (v0.5.2's first builds did). Check it here, not at release time.
@@ -119,6 +118,7 @@ jobs:
       # The Cargo workspace (shared core + app shells) is at the repo root.
       - uses: Swatinem/rust-cache@v2
       # The app embeds the built frontend and bundles the MCP server, so build both first.
+      # (The server's end-to-end test, crates/betelgeuse-mcp/tests/e2e.rs, runs in cargo test.)
       # Install from the repo root: npm ci inside a workspace folder installs only that workspace.
       - run: npm ci
       - run: npm run mcp:build
@@ -129,13 +129,6 @@ jobs:
         working-directory: apps/mobile
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      # The Rust MCP server passes the same end-to-end suite as the Node one.
-      - run: cargo build -p betelgeuse-mcp
-      - name: MCP end-to-end tests (Rust server)
-        run: node --test test/*.test.mjs
-        working-directory: packages/mcp
-        env:
-          BETELGEUSE_MCP_BIN: ../../target/debug/betelgeuse-mcp
 
   android:
     name: Android build

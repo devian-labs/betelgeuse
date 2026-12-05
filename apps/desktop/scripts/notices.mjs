@@ -1,9 +1,9 @@
 // Writes public/third-party-notices.txt: the licenses of everything the app ships. Their licenses
 // (MIT, Apache-2.0, BSD, ISC, …) ask for their notices to travel with copies of the software.
 //
-// - npm packages bundled into the app's interface and the MCP server it ships (production
-//   dependencies of @betelgeuse/desktop and betelgeuse-mcp)
-// - Rust crates compiled into the app (normal dependencies of src-tauri, for every platform)
+// - npm packages bundled into the app's interface (production dependencies of @betelgeuse/desktop)
+// - Rust crates compiled into the app and the MCP server it ships (normal dependencies of src-tauri
+//   and crates/betelgeuse-mcp, for every platform)
 //
 // Packages with the same license text are listed together under one copy of it.
 // Runs before every build: `node scripts/notices.mjs`.
@@ -44,9 +44,9 @@ function runNpm(args, options) {
   return execFileSync("npm", args, { ...options, shell: process.platform === "win32" });
 }
 
-// npm: the production dependency trees of the app and the MCP server, without the workspaces themselves.
+// npm: the production dependency tree of the app, without the workspaces themselves.
 const npm = JSON.parse(
-  runNpm(["ls", "--omit=dev", "--all", "--long", "--json", "-w", "@betelgeuse/desktop", "-w", "betelgeuse-mcp"], {
+  runNpm(["ls", "--omit=dev", "--all", "--long", "--json", "-w", "@betelgeuse/desktop"], {
     cwd: desktop,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -63,7 +63,7 @@ const walk = (node) => {
 };
 walk(npm);
 
-// Rust: crates reachable from the app through normal (not dev- or build-only) dependencies.
+// Rust: crates reachable from the app or the MCP server through normal (not dev- or build-only) dependencies.
 const meta = JSON.parse(
   execFileSync("cargo", ["metadata", "--format-version", "1", "--manifest-path", join(desktop, "src-tauri/Cargo.toml")], {
     encoding: "utf8",
@@ -72,7 +72,8 @@ const meta = JSON.parse(
 );
 const byId = new Map(meta.packages.map((p) => [p.id, p]));
 const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
-const queue = [meta.resolve.root];
+const server = meta.packages.find((p) => p.name === "betelgeuse-mcp" && meta.workspace_members.includes(p.id));
+const queue = [meta.resolve.root, ...(server ? [server.id] : [])];
 const reached = new Set(queue);
 while (queue.length) {
   for (const dep of nodes.get(queue.shift())?.deps ?? []) {
