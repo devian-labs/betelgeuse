@@ -7,45 +7,45 @@ icon: lucide:ListChecks:orange
   "properties": [
     {
       "name": "Status",
+      "type": "status",
       "options": [
         {
-          "color": "green",
-          "name": "Done"
+          "name": "Done",
+          "color": "green"
         },
         {
-          "color": "default",
-          "name": "To Do"
+          "name": "To Do",
+          "color": "default"
         }
-      ],
-      "type": "status"
+      ]
     },
     {
       "name": "Priority",
+      "type": "select",
       "options": [
         {
-          "color": "red",
-          "name": "High"
+          "name": "High",
+          "color": "red"
         },
         {
-          "color": "blue",
-          "name": "Low"
+          "name": "Low",
+          "color": "blue"
         }
-      ],
-      "type": "select"
+      ]
     },
     {
       "name": "Tags",
+      "type": "multi_select",
       "options": [
         {
-          "color": "green",
-          "name": "Docs"
+          "name": "Docs",
+          "color": "green"
         },
         {
-          "color": "default",
-          "name": "Web"
+          "name": "Web",
+          "color": "default"
         }
-      ],
-      "type": "multi_select"
+      ]
     },
     {
       "name": "Due",
@@ -56,9 +56,9 @@ icon: lucide:ListChecks:orange
       "type": "checkbox"
     },
     {
-      "format": "rupee",
       "name": "Budget",
-      "type": "number"
+      "type": "number",
+      "format": "rupee"
     },
     {
       "name": "Project",
@@ -66,13 +66,13 @@ icon: lucide:ListChecks:orange
     },
     {
       "name": "Owner",
+      "type": "select",
       "options": [
         {
-          "color": "gray",
-          "name": "Ada"
+          "name": "Ada",
+          "color": "gray"
         }
-      ],
-      "type": "select"
+      ]
     }
   ],
   "views": [
@@ -82,16 +82,16 @@ icon: lucide:ListChecks:orange
       "type": "table"
     },
     {
-      "groupBy": "Status",
       "id": "board",
       "name": "Board",
-      "type": "board"
+      "type": "board",
+      "groupBy": "Status"
     },
     {
-      "dateProperty": "Due",
       "id": "calendar",
       "name": "Calendar",
-      "type": "calendar"
+      "type": "calendar",
+      "dateProperty": "Due"
     }
   ]
 }

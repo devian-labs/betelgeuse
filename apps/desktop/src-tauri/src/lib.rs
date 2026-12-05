@@ -72,8 +72,6 @@ struct McpInfo {
     server_path: String,
     built: bool,
     vault: String,
-    /// Absolute path to Node.js, if installed.
-    node_path: Option<String>,
 }
 
 fn vault(state: &AppState) -> Result<PathBuf, String> {
@@ -470,27 +468,16 @@ async fn import_pages(state: State<'_, AppState>, source: String, path: String) 
 }
 
 #[tauri::command]
-fn mcp_info(app: AppHandle, state: State<AppState>) -> Result<McpInfo, String> {
-    // Installed apps ship the server as a bundled resource; source checkouts can also use packages/mcp/dist.
-    let bundled = app.path().resolve("mcp/betelgeuse-mcp.mjs", tauri::path::BaseDirectory::Resource).ok();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/mcp/dist/betelgeuse-mcp.mjs");
-    let server = bundled.filter(|p| p.exists()).unwrap_or(source);
-    let server = server.canonicalize().unwrap_or(server);
+fn mcp_info(state: State<AppState>) -> Result<McpInfo, String> {
+    // Bundled next to the app's own executable (Contents/MacOS on macOS); `tauri dev` puts it next
+    // to the dev build. A stable path, so agents' configs keep working across updates.
+    let name = if cfg!(windows) { "betelgeuse-mcp.exe" } else { "betelgeuse-mcp" };
+    let server = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(name);
     Ok(McpInfo {
-        built: server.exists(),
+        built: server.is_file(),
         server_path: server.to_string_lossy().into_owned(),
         vault: vault(&state)?.to_string_lossy().into_owned(),
-        node_path: find_node(),
     })
-}
-
-/// Apps opened from Finder don't inherit the shell's PATH (Homebrew, nvm, …), so ask a login
-/// shell where `node` is. The absolute path also works in clients like Claude Desktop.
-fn find_node() -> Option<String> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let out = betelgeuse_core::process::command(shell).args(["-lc", "command -v node"]).output().ok()?;
-    let path = String::from_utf8_lossy(&out.stdout).lines().last()?.trim().to_string();
-    (out.status.success() && Path::new(&path).is_absolute()).then_some(path)
 }
 
 // The media library service.

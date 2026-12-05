@@ -6,17 +6,17 @@ type: database
   "properties": [
     {
       "name": "Status",
+      "type": "status",
       "options": [
         {
-          "color": "gray",
-          "name": "Done"
+          "name": "Done",
+          "color": "gray"
         },
         {
-          "color": "brown",
-          "name": "Todo"
+          "name": "Todo",
+          "color": "brown"
         }
-      ],
-      "type": "status"
+      ]
     },
     {
       "name": "Due Date",
@@ -28,13 +28,13 @@ type: database
     },
     {
       "name": "Project",
+      "type": "select",
       "options": [
         {
-          "color": "gray",
-          "name": "Launch"
+          "name": "Launch",
+          "color": "gray"
         }
-      ],
-      "type": "select"
+      ]
     }
   ],
   "views": [
@@ -44,16 +44,16 @@ type: database
       "type": "table"
     },
     {
-      "groupBy": "Status",
       "id": "board",
       "name": "Board",
-      "type": "board"
+      "type": "board",
+      "groupBy": "Status"
     },
     {
-      "dateProperty": "Due Date",
       "id": "calendar",
       "name": "Calendar",
-      "type": "calendar"
+      "type": "calendar",
+      "dateProperty": "Due Date"
     }
   ]
 }

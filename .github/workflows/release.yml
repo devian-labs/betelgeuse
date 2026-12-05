@@ -103,7 +103,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-      # Install from the repo root: the app's build also builds the MCP server it bundles.
+      # Install from the repo root. The app's build also builds the MCP server it bundles (apps/desktop/scripts/mcp.mjs).
       - run: npm ci
       - uses: tauri-apps/tauri-action@v1
         env:
@@ -148,8 +148,6 @@ jobs:
 
             - **Android** (preview): install `Betelgeuse_*_android.apk`. Your phone may ask you to allow installs from your browser or files app.
               To have your desktop workspace on it, open **Settings → Sync** and connect the same git repository. Phone plugins, such as Finance, install from **Settings → Plugins**.
-
-            The MCP server for AI agents needs **Node.js 20+**.
 
             Already using Betelgeuse 0.5 or later? It offers this update itself, in the sidebar.
 

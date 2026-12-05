@@ -262,6 +262,113 @@ pub fn log(vault: &Path, path: Option<&str>, limit: usize) -> Result<Vec<Commit>
     Ok(out)
 }
 
+/// Commits just `paths` (files, or folders whose files moved or went), as `author`, leaving any
+/// other change in the workspace for later. Returns the short hash, or `None` when they hold no
+/// change. Retries for a moment while someone else (the app) holds the index lock.
+pub fn commit_paths(vault: &Path, paths: &[String], message: &str, author: (&str, &str)) -> Result<Option<String>, String> {
+    let mut attempt = 0;
+    loop {
+        match commit_paths_once(vault, paths, message, author) {
+            Err(e) if attempt < 4 && e.contains("lock") => {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(250 * attempt));
+            }
+            other => return other,
+        }
+    }
+}
+
+fn commit_paths_once(vault: &Path, paths: &[String], message: &str, (name, email): (&str, &str)) -> Result<Option<String>, String> {
+    let repo = open(vault)?;
+    let mut index = repo.index().map_err(err)?;
+    let specs: Vec<&str> = paths.iter().map(String::as_str).filter(|p| !p.is_empty()).collect();
+    if specs.is_empty() {
+        return Ok(None);
+    }
+    index.add_all(specs.iter(), IndexAddOption::DEFAULT, None).map_err(err)?;
+    index.update_all(specs.iter(), None).map_err(err)?; // files that left
+    index.write().map_err(err)?;
+    let tree_id = index.write_tree().map_err(err)?;
+    let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+    if parent.as_ref().is_some_and(|p| p.tree_id() == tree_id) {
+        return Ok(None);
+    }
+    let tree = repo.find_tree(tree_id).map_err(err)?;
+    let author = Signature::now(name, email).map_err(err)?;
+    let committer = signature(&repo)?;
+    let parents: Vec<&git2::Commit> = parent.iter().collect();
+    let id = repo.commit(Some("HEAD"), &author, &committer, message, &tree, &parents).map_err(err)?;
+    Ok(Some(short(id)))
+}
+
+/// A commit that changed a page, with the page's path in that commit (it may have been renamed
+/// since).
+#[derive(Serialize, Debug, Clone)]
+pub struct PageCommit {
+    pub hash: String,
+    pub short: String,
+    pub author: String,
+    /// Unix seconds and the author's UTC offset in minutes.
+    pub time: i64,
+    pub offset_minutes: i32,
+    pub subject: String,
+    pub path: String,
+}
+
+/// The commits that changed the page at `path`, newest first, following it back through renames
+/// (as `git log --follow`). Works for a page that no longer exists too.
+pub fn history(vault: &Path, path: &str, limit: usize) -> Result<Vec<PageCommit>, String> {
+    let repo = open(vault)?;
+    let mut walk = repo.revwalk().map_err(err)?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME).map_err(err)?;
+    if walk.push_head().is_err() {
+        return Ok(vec![]);
+    }
+    let mut current = path.to_string();
+    let mut out = vec![];
+    for id in walk {
+        let commit = repo.find_commit(id.map_err(err)?).map_err(err)?;
+        let blob = |c: &git2::Commit, p: &str| c.tree().ok().and_then(|t| t.get_path(Path::new(p)).ok()).map(|e| e.id());
+        let parent = commit.parent(0).ok();
+        let now = blob(&commit, &current);
+        let before = parent.as_ref().and_then(|p| blob(p, &current));
+        if now.is_none() && before.is_none() || now == before {
+            continue;
+        }
+        let at = current.clone();
+        if now.is_some() && before.is_none() {
+            // Added here: maybe renamed from another path, which earlier commits know it by.
+            if let Some(from) = parent.as_ref().and_then(|p| renamed_from(&repo, p, &commit, &current)) {
+                current = from;
+            }
+        }
+        let author = commit.author();
+        out.push(PageCommit {
+            hash: commit.id().to_string(),
+            short: short(commit.id()),
+            author: author.name().unwrap_or("").to_string(),
+            time: author.when().seconds(),
+            offset_minutes: author.when().offset_minutes(),
+            subject: commit.summary().ok().flatten().unwrap_or("").to_string(),
+            path: at,
+        });
+        if out.len() >= limit {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// The path `path` had in `parent`, when `commit` renamed it.
+fn renamed_from(repo: &Repository, parent: &git2::Commit, commit: &git2::Commit, path: &str) -> Option<String> {
+    let mut diff = repo.diff_tree_to_tree(parent.tree().ok().as_ref(), commit.tree().ok().as_ref(), None).ok()?;
+    diff.find_similar(Some(git2::DiffFindOptions::new().renames(true))).ok()?;
+    diff.deltas().find_map(|d| {
+        let renamed = d.status() == git2::Delta::Renamed && d.new_file().path() == Some(Path::new(path));
+        renamed.then(|| d.old_file().path().map(|p| p.to_string_lossy().replace('\\', "/"))).flatten()
+    })
+}
+
 /// A page's content at an earlier commit.
 pub fn show(vault: &Path, rev: &str, path: &str) -> Result<String, String> {
     let repo = open(vault)?;
@@ -585,6 +692,30 @@ mod tests {
         let done = integrate(vault).unwrap();
         push(vault, &AUTH()).unwrap();
         done
+    }
+
+    #[test]
+    fn commits_only_the_given_paths_and_follows_renames() {
+        let vault = temp("paths");
+        ensure_repo(&vault).unwrap();
+        std::fs::create_dir_all(vault.join("A")).unwrap();
+        std::fs::write(vault.join("A/Plan.md"), "first draft of the plan\n").unwrap();
+        std::fs::write(vault.join("Other.md"), "not mine\n").unwrap();
+        let agent = ("bot via Betelgeuse MCP", "mcp@betelgeuse.local");
+        assert!(commit_paths(&vault, &["A/Plan.md".into()], "mcp: create", agent).unwrap().is_some());
+        // The other page is left for the app to commit.
+        assert_eq!(status(&vault).unwrap().changes.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["Other.md"]);
+        // Nothing changed: no commit.
+        assert_eq!(commit_paths(&vault, &["A/Plan.md".into()], "mcp: again", agent).unwrap(), None);
+
+        std::fs::rename(vault.join("A"), vault.join("B")).unwrap();
+        std::fs::rename(vault.join("B/Plan.md"), vault.join("B/Roadmap.md")).unwrap();
+        commit_paths(&vault, &["A/Plan.md".into(), "B/Roadmap.md".into(), "A".into(), "B".into()], "mcp: rename", agent).unwrap();
+        let log = history(&vault, "B/Roadmap.md", 10).unwrap();
+        assert_eq!(log.iter().map(|c| (c.subject.as_str(), c.path.as_str())).collect::<Vec<_>>(), [("mcp: rename", "B/Roadmap.md"), ("mcp: create", "A/Plan.md")]);
+        assert_eq!(log[0].author, "bot via Betelgeuse MCP");
+        assert_eq!(show(&vault, &log[1].hash, &log[1].path).unwrap(), "first draft of the plan\n");
+        assert_eq!(status(&vault).unwrap().changes.len(), 1, "only Other.md is left");
     }
 
     #[test]

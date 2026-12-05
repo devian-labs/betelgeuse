@@ -402,7 +402,7 @@ export default async function Home() {
                   lines={[
                     [`git clone ${REPO}`],
                     ["cd betelgeuse"],
-                    ["npm install && npm --prefix mcp install"],
+                    ["npm install"],
                     ["npm run app", "starts the app with hot reload"],
                   ]}
                 />

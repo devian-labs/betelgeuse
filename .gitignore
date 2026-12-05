@@ -7,6 +7,8 @@ packages/*/dist
 /target
 apps/desktop/src-tauri/target
 apps/desktop/src-tauri/gen
+# The MCP server, built for the app to bundle (apps/desktop/scripts/mcp.mjs)
+apps/desktop/src-tauri/binaries
 apps/lander/.next
 apps/lander/out
 apps/lander/next-env.d.ts

@@ -23,7 +23,7 @@ export type GitSettings = { branch: string; remote_url: string | null; user_name
 export type AiPolicy = "all" | "shared";
 export type TrashItem = { id: string; title: string; icon: string | null; original: string; deleted: number; pages: number };
 export type ImportReport = { root: string; pages: number; databases: number; assets: number; skipped: string[] };
-export type McpInfo = { server_path: string; built: boolean; vault: string; node_path: string | null };
+export type McpInfo = { server_path: string; built: boolean; vault: string };
 
 export const api = {
   currentVault: () => invoke<VaultInfo>("current_vault"),
