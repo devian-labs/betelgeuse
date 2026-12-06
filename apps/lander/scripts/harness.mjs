@@ -511,11 +511,15 @@ const BASE_CSS = `
   #shot-traffic-lights span { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,.18); }
 `;
 
-/** Draws macOS's window buttons where the real app's overlay title bar puts them (trafficLightPosition 16,22). */
-function addChrome() {
+/**
+ * Draws macOS's window buttons where the real app's overlay title bar puts them (trafficLightPosition 16,22).
+ * With SCREENSHOTS_PLATFORM=windows (Microsoft Store shots) they're left out: Windows draws its own title bar.
+ */
+function addChrome(mac) {
   const style = document.createElement("style");
   style.textContent = window.__shotCss;
   document.head.append(style);
+  if (!mac) return;
   const lights = document.createElement("div");
   lights.id = "shot-traffic-lights";
   for (const c of ["#ff5f57", "#febc2e", "#28c840"]) {
@@ -572,7 +576,7 @@ export async function openApp(browser, { theme, workspace, histories, localStora
   });
   await page.addInitScript((css) => (window.__shotCss = css), (still ? STILL_CSS : "") + BASE_CSS);
   await page.goto(URL);
-  await page.evaluate(addChrome);
+  await page.evaluate(addChrome, process.env.SCREENSHOTS_PLATFORM !== "windows");
   await page.waitForSelector(".betelgeuse-prose, .database-view", { timeout: 20_000 });
   await settle(page);
   return { page, context, problems };

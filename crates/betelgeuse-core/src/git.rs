@@ -1,8 +1,33 @@
 //! Thin wrapper over the `git` CLI. Shelling out keeps the vault compatible
 //! with the user's own git config, hooks, credentials and remotes.
+//!
+//! Without the `git` program (a new Windows PC, say), the local work (history, commits, versions)
+//! goes through libgit2 instead (git_lib.rs, which the phone apps use), so the app works the same;
+//! only syncing with a remote needs Git installed.
 
 use serde::Serialize;
 use std::path::Path;
+
+/// Said when syncing needs the `git` program and it isn't installed.
+pub const NO_GIT: &str = "Syncing needs Git. Install it from https://git-scm.com, then restart Betelgeuse.";
+
+/// Whether the `git` program can be run (checked once per launch).
+pub fn has_git() -> bool {
+    static FOUND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FOUND.get_or_init(|| {
+        std::env::var_os("BETELGEUSE_NO_GIT").is_none() && crate::process::command("git").arg("--version").output().is_ok_and(|o| o.status.success())
+    })
+}
+
+/// Without the `git` program, does the local work through libgit2 instead.
+macro_rules! without_git {
+    ($call:expr) => {
+        #[cfg(feature = "libgit2")]
+        if !has_git() {
+            return $call;
+        }
+    };
+}
 
 #[derive(Serialize)]
 pub struct Change {
@@ -33,7 +58,7 @@ fn run(vault: &Path, args: &[&str]) -> Result<String, String> {
         .args(["-c", "core.quotepath=off"])
         .args(args)
         .output()
-        .map_err(|e| format!("could not run git: {e}"))?;
+        .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { NO_GIT.to_string() } else { format!("could not run git: {e}") })?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
@@ -53,6 +78,7 @@ fn commit(vault: &Path, message: &str) -> Result<(), String> {
 }
 
 pub fn ensure_repo(vault: &Path) -> Result<(), String> {
+    without_git!(crate::git_lib::ensure_repo(vault));
     let fresh = !vault.join(".git").exists();
     if fresh {
         run(vault, &["init", "--quiet", "-b", "main"])?;
@@ -80,6 +106,7 @@ pub(crate) fn ensure_ignored(vault: &Path, patterns: &[&str]) -> Result<(), Stri
 }
 
 pub fn status(vault: &Path) -> Result<RepoStatus, String> {
+    without_git!(crate::git_lib::status(vault));
     let raw = run(vault, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
     let mut changes = Vec::new();
     let mut entries = raw.split('\0').filter(|s| s.len() > 3);
@@ -103,6 +130,7 @@ pub fn status(vault: &Path) -> Result<RepoStatus, String> {
 
 /// Stages everything and commits. Returns `None` when there was nothing to commit.
 pub fn commit_all(vault: &Path, message: &str) -> Result<Option<String>, String> {
+    without_git!(crate::git_lib::commit_all(vault, message));
     keep_local(vault)?;
     run(vault, &["add", "-A"])?;
     if run(vault, &["diff", "--cached", "--quiet"]).is_ok() {
@@ -116,6 +144,7 @@ pub fn commit_all(vault: &Path, message: &str) -> Result<Option<String>, String>
 /// out of git: writes `.git/info/exclude`, and takes files it covers that were committed before out
 /// of the index. Their files stay; the next commit records them as gone from the repository.
 pub fn keep_local(vault: &Path) -> Result<crate::local_only::LocalOnly, String> {
+    without_git!(crate::git_lib::keep_local(vault));
     let local = crate::local_only::write_exclude(vault)?;
     if !vault.join(".git/info/exclude").is_file() {
         return Ok(local);
@@ -168,6 +197,7 @@ pub(crate) fn summarize(vault: &Path, changes: &[Change]) -> Option<String> {
 }
 
 pub fn log(vault: &Path, path: Option<&str>, limit: usize) -> Result<Vec<Commit>, String> {
+    without_git!(crate::git_lib::log(vault, path, limit));
     let n = limit.to_string();
     let mut args = vec!["log", "-n", &n, "--format=%H%x1f%h%x1f%an%x1f%at%x1f%s"];
     if let Some(p) = path {
@@ -190,6 +220,7 @@ pub fn log(vault: &Path, path: Option<&str>, limit: usize) -> Result<Vec<Commit>
 }
 
 pub fn show(vault: &Path, rev: &str, path: &str) -> Result<String, String> {
+    without_git!(crate::git_lib::show(vault, rev, path));
     if rev.starts_with('-') {
         return Err("invalid revision".into());
     }
@@ -206,6 +237,7 @@ pub fn show(vault: &Path, rev: &str, path: &str) -> Result<String, String> {
 
 /// Whether the workspace has a remote to sync with.
 pub fn has_remote(vault: &Path) -> bool {
+    without_git!(crate::git_lib::settings(vault).is_ok_and(|s| s.remote_url.is_some()));
     run(vault, &["remote"]).is_ok_and(|s| !s.trim().is_empty())
 }
 
@@ -287,6 +319,7 @@ fn config_value(vault: &Path, key: &str) -> Option<String> {
 }
 
 pub fn settings(vault: &Path) -> Result<GitSettings, String> {
+    without_git!(crate::git_lib::settings(vault));
     Ok(GitSettings {
         branch: run(vault, &["branch", "--show-current"]).map(|s| s.trim().to_string()).unwrap_or_default(),
         remote_url: config_value(vault, "remote.origin.url"),
@@ -310,6 +343,7 @@ pub fn set_remote(vault: &Path, url: &str) -> Result<(), String> {
 
 /// Sets the commit identity for this vault only (not the user's global git config).
 pub fn set_identity(vault: &Path, name: &str, email: &str) -> Result<(), String> {
+    without_git!(crate::git_lib::set_identity(vault, name, email));
     for (key, value) in [("user.name", name.trim()), ("user.email", email.trim())] {
         if value.is_empty() {
             let _ = run(vault, &["config", "--unset", key]);
@@ -471,6 +505,29 @@ mod sync_tests {
 mod tests {
     use super::*;
     use std::fs;
+
+    /// The local work, with or without the `git` program: CI also runs this with BETELGEUSE_NO_GIT
+    /// set, which takes the libgit2 path a PC without Git takes.
+    #[test]
+    fn a_workspace_keeps_its_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = dir.path();
+        fs::write(v.join("Plan.md"), "v1\n").unwrap();
+        ensure_repo(v).unwrap();
+        assert!(status(v).unwrap().changes.is_empty());
+        fs::write(v.join("Plan.md"), "v2\n").unwrap();
+        assert_eq!(auto_message(v).as_deref(), Some("Update Plan"));
+        let hash = commit_all(v, "Update Plan").unwrap().expect("a commit");
+        assert_eq!(commit_all(v, "nothing").unwrap(), None);
+        let history = log(v, Some("Plan.md"), 10).unwrap();
+        assert_eq!(history.len(), 2);
+        assert!(history[0].hash.starts_with(&hash));
+        assert_eq!(show(v, &history[1].hash, "Plan.md").unwrap(), "v1\n");
+        set_identity(v, "Maya", "maya@example.com").unwrap();
+        let s = settings(v).unwrap();
+        assert_eq!((s.branch.as_str(), s.user_name.as_deref(), s.commits), ("main", Some("Maya"), 2));
+        assert!(!has_remote(v));
+    }
 
     #[test]
     fn kept_pages_and_the_persons_patterns_leave_the_repository() {
