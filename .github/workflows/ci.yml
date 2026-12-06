@@ -129,6 +129,10 @@ jobs:
         working-directory: apps/mobile
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # A PC without the git program (the Microsoft Store's test machines): the local work through libgit2.
+      - run: cargo test -p betelgeuse-core --lib git::tests::a_workspace_keeps_its_history
+        env:
+          BETELGEUSE_NO_GIT: "1"
 
   android:
     name: Android build
