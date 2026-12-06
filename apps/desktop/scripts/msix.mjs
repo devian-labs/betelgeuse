@@ -56,9 +56,9 @@ for (const logo of ["StoreLogo.png", "Square44x44Logo.png", "Square150x150Logo.p
 
 const xml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const description = xml(config.bundle.shortDescription);
-const visuals = (name, extra = "") =>
+const visuals = (name) =>
   `<uap:VisualElements DisplayName="${xml(name)}" Description="${description}" BackgroundColor="transparent" ` +
-  `Square150x150Logo="Assets\\Square150x150Logo.png" Square44x44Logo="Assets\\Square44x44Logo.png"${extra}/>`;
+  `Square150x150Logo="Assets\\Square150x150Logo.png" Square44x44Logo="Assets\\Square44x44Logo.png"/>`;
 
 writeFileSync(
   join(layout, "AppxManifest.xml"),
@@ -85,13 +85,11 @@ writeFileSync(
   <Applications>
     <Application Id="Betelgeuse" Executable="betelgeuse.exe" EntryPoint="Windows.FullTrustApplication">
       ${visuals(IDENTITY.displayName)}
-    </Application>
-    <!-- The MCP server, for AI agents: no Start menu entry, and a stable command
-         (%LOCALAPPDATA%\\Microsoft\\WindowsApps\\betelgeuse-mcp.exe) that survives updates. -->
-    <Application Id="Mcp" Executable="betelgeuse-mcp.exe" EntryPoint="Windows.FullTrustApplication"
-      desktop4:Subsystem="console" desktop4:SupportsMultipleInstances="true">
-      ${visuals("Betelgeuse MCP server", ' AppListEntry="none"')}
       <Extensions>
+        <!-- The MCP server, for AI agents: a stable command (%LOCALAPPDATA%\\Microsoft\\WindowsApps\\
+             betelgeuse-mcp.exe) that survives updates. It belongs to the app's one entry, as wt.exe does
+             to Windows Terminal: a second entry without a tile would be a "headless app", which the
+             Store refuses. -->
         <uap5:Extension Category="windows.appExecutionAlias" Executable="betelgeuse-mcp.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias desktop4:Subsystem="console">
             <uap5:ExecutionAlias Alias="betelgeuse-mcp.exe"/>
