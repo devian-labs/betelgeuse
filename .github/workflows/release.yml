@@ -151,6 +151,36 @@ jobs:
 
             Already using Betelgeuse 0.5 or later? It offers this update itself, in the sidebar.
 
+  microsoft-store:
+    name: Build (Microsoft Store)
+    # The MSIX package for the Microsoft Store (apps/desktop/scripts/msix.mjs). It is unsigned (the
+    # Store signs it), so it's a workflow artifact to upload in Partner Center, not a release download.
+    needs: [checks, version]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.version.result) }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: microsoft-store
+      - run: npm ci
+      - run: npm run store:build -w @betelgeuse/desktop
+        env:
+          VITE_UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          VITE_POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+          POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: microsoft-store-msix
+          path: dist-store/*.msix
+
   android:
     name: Build (Android)
     # After the desktop builds, so their draft release already exists to attach the APK to.

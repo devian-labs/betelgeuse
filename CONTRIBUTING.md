@@ -105,6 +105,20 @@ The workflows use these Actions secrets. The first two rows are required for a r
 | `POSTHOG_KEY` | Anonymous usage counts and error reports, and the daily stats (see [Telemetry and monitoring](#telemetry-and-monitoring)). Set `POSTHOG_HOST` as an Actions *variable* for an EU project. |
 | `STATS_TOKEN` | A fine-grained token with *Administration: read* on this repository, for the GitHub traffic in the daily stats. |
 
+## Microsoft Store
+
+The Windows app is also in the Microsoft Store as **Betelgeuse Notes** (Partner Center product `9N4HT5BDLW75`, published by Devian Labs Studio). The Store build is an MSIX package:
+
+- It is built with the `store` feature and `VITE_STORE_BUILD`, which leave out the in-app updater: the Store delivers updates.
+- AI agents reach its MCP server through the package's command alias, `%LOCALAPPDATA%\Microsoft\WindowsApps\betelgeuse-mcp.exe`, which keeps working across updates. The Connect agents dialog shows it.
+- It is unsigned; the Store signs it when you submit it.
+
+Every run of the Release workflow builds it (job **Build (Microsoft Store)**, artifact `microsoft-store-msix`). On a Windows machine with the Windows SDK, `npm run store:build -w @betelgeuse/desktop` builds it into `dist-store/`.
+
+To publish a version: download the artifact, then in Partner Center open **Betelgeuse Notes → Start update / submission → Packages**, upload the `.msix`, and submit. The package identity in `apps/desktop/scripts/msix.mjs` comes from **Product identity** in Partner Center and must not change.
+
+To install the package before submitting it, sign it with a self-signed certificate whose subject is the package's Publisher (`CN=A22A8FF6-…`, in `msix.mjs`), trust that certificate, and open the `.msix`.
+
 ## Plugins
 
 Plugins live in `plugins/<id>/` and build against `packages/plugin-api`. `npm run plugins` typechecks and builds them all (CI runs it); a development build of the app (`npm run app`) loads them from their `dist/` folders. See the [plugin docs](https://betelgeuse.pro/docs/developers/plugins/).
