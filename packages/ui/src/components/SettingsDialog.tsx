@@ -8,6 +8,7 @@ import {
   FileText,
   Lock,
   CircleAlert,
+  CloudOff,
   FolderOpen,
   GitBranch,
   GitFork,
@@ -431,6 +432,7 @@ function GitSection({ status, onChanged }: { status: RepoStatus | null; onChange
             ))}
           </select>
         </Row>
+        {features.localPages && <LocalPages onChanged={onChanged} />}
         {features.gitRemote && (
         <div className="py-3.5">
           <div className="text-sm font-medium text-ink">Commit author</div>
@@ -446,6 +448,74 @@ function GitSection({ status, onChanged }: { status: RepoStatus | null; onChange
         )}
       </div>
     </>
+  );
+}
+
+/** Pages and files kept on this device: never committed, so never synced or pushed. */
+function LocalPages({ onChanged }: { onChanged: () => void }) {
+  const { notes, openPage, setPageSync } = useVault();
+  const kept = notes.filter((n) => n.sync === false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [patterns, setPatterns] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => void api.localPatterns().then((p) => (setSaved(p), setPatterns(p))).catch(() => setSaved("")), []);
+  const save = async () => {
+    setError(null);
+    try {
+      await api.setLocalPatterns(patterns);
+      setSaved(patterns);
+      onChanged();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  return (
+    <div className="py-3.5">
+      <div className="flex items-center gap-1.5 text-sm font-medium text-ink">
+        <CloudOff size={15} className="text-muted" /> Kept on this device
+      </div>
+      <div className="mt-0.5 text-xs leading-relaxed text-muted">
+        These are never committed, so they don't leave this computer. Use “Keep on this device only” in a page’s ••• menu; its sub-pages, and images only it
+        uses, stay here too.
+      </div>
+      <div className="mt-2.5 rounded-lg border border-line">
+        {kept.length === 0 ? (
+          <p className="px-3.5 py-3 text-sm text-muted">Every page is synced.</p>
+        ) : (
+          <ul className="max-h-48 overflow-y-auto p-1">
+            {kept.map((n) => (
+              <li key={n.path} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-hover">
+                {n.icon ? <PageIcon icon={n.icon} size={16} /> : <FileText size={15} className="text-faint" />}
+                <button onClick={() => openPage(n.path)} className="min-w-0 flex-1 truncate text-left text-sm text-ink">
+                  {n.title}
+                  {n.path.includes("/") && <span className="ml-2 text-xs text-faint">{n.path.slice(0, n.path.lastIndexOf("/"))}</span>}
+                </button>
+                <button onClick={() => setPageSync(n.path, false)} className="rounded-md border border-line px-2 py-0.5 text-xs text-muted hover:text-ink">
+                  Sync again
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="mt-3 text-xs font-medium text-muted">Other files to keep here</div>
+      <textarea
+        value={patterns}
+        onChange={(e) => setPatterns(e.target.value)}
+        placeholder={"# One pattern per line, as in .gitignore\n*.secret\nPrivate/"}
+        spellCheck={false}
+        rows={4}
+        className="mt-1.5 w-full resize-y rounded-md border border-line bg-[var(--search-bg)] px-2.5 py-2 font-mono text-[12.5px] text-ink outline-none focus:border-[var(--blue)]"
+      />
+      <div className="mt-1.5 flex items-center gap-3">
+        <span className="flex-1 text-xs text-muted">Saved in this computer’s copy of the repository (.git/info/exclude), not shared with other devices.</span>
+        <Button primary disabled={saved === null || patterns === saved} onClick={save}>
+          Save
+        </Button>
+      </div>
+      {error && <p className="mt-2 text-xs text-[var(--c-red-text)]">{error}</p>}
+    </div>
   );
 }
 

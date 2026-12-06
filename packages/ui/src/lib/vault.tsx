@@ -22,6 +22,8 @@ export type VaultContextValue = {
   aiPolicy: AiPolicy;
   /** Shows or hides a page from AI agents (writes its `ai` frontmatter). */
   setPageAi: (path: string, visible: boolean) => Promise<void>;
+  /** Keeps a page on this device, or syncs it again (writes its `sync` frontmatter). */
+  setPageSync: (path: string, local: boolean) => Promise<void>;
 };
 
 export const VaultContext = createContext<VaultContextValue | null>(null);

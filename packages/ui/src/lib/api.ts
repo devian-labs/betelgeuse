@@ -8,6 +8,8 @@ export type NoteMeta = {
   kind: string | null;
   /** Frontmatter `ai`: false hides the page (and sub-pages) from agents, true shares it. */
   ai: boolean | null;
+  /** Frontmatter `sync`: false keeps the page (and sub-pages) on this device, out of git. Not in the web app. */
+  sync?: boolean | null;
   /** Frontmatter `order`: position among sibling pages in the sidebar (ascending; unset pages follow A–Z). */
   order: number | null;
   modified: number;
@@ -63,6 +65,9 @@ export const api = {
   gitSyncSoon: () => invoke<void>("git_sync_soon"),
   getAiPolicy: () => invoke<AiPolicy>("get_ai_policy"),
   setAiPolicy: (policy: AiPolicy) => invoke<void>("set_ai_policy", { policy }),
+  /** Files besides pages to keep on this device (gitignore patterns, in .git/info/exclude). */
+  localPatterns: () => invoke<string>("local_patterns"),
+  setLocalPatterns: (patterns: string) => invoke<void>("set_local_patterns", { patterns }),
   importPages: (source: "notion" | "obsidian", path: string) => invoke<ImportReport>("import_pages", { source, path }),
   mcpInfo: () => invoke<McpInfo>("mcp_info"),
   /** Per-machine UI state kept in a file, for things that must survive a quit or crash (Recents). */

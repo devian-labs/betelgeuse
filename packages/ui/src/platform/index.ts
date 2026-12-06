@@ -40,6 +40,8 @@ export type Platform = {
     importer: boolean;
     /** Installing a plugin from a folder. */
     pluginFolders: boolean;
+    /** Keeping pages on this device, out of git (`sync: false`). */
+    localPages: boolean;
     /** Choosing the git remote and commit author (the web app works on one repository, as its user). */
     gitRemote: boolean;
     /** The window has controls of its own in the sidebar's corner. */

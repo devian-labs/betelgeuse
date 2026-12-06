@@ -441,6 +441,21 @@ fn get_ai_policy(state: State<AppState>) -> Result<String, String> {
     Ok(vault::ai_policy(&vault(&state)?))
 }
 
+/// The person's own patterns of files to keep on this device (gitignore syntax).
+#[tauri::command]
+fn local_patterns(state: State<AppState>) -> Result<String, String> {
+    Ok(betelgeuse_core::local_only::user_patterns(&vault(&state)?))
+}
+
+/// Saves them, and takes files they cover out of the repository at once (the files stay).
+#[tauri::command]
+fn set_local_patterns(state: State<AppState>, patterns: String) -> Result<(), String> {
+    let path = vault(&state)?;
+    git::ensure_repo(&path)?;
+    betelgeuse_core::local_only::set_user_patterns(&path, &patterns)?;
+    git::keep_local(&path).map(|_| ())
+}
+
 #[tauri::command]
 fn set_ai_policy(state: State<AppState>, policy: String) -> Result<(), String> {
     vault::set_ai_policy(&vault(&state)?, &policy)
@@ -703,6 +718,8 @@ pub fn run() {
             ui_state_set,
             import_pages,
             set_ai_policy,
+            local_patterns,
+            set_local_patterns,
             mcp_info,
             library_status,
             library_set_settings,

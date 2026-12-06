@@ -54,6 +54,17 @@ If a page was edited on two devices between syncs, sync never stops half-way and
 > [!orange] ⚠️
 > On one computer, if you and an agent edit the same page at the same moment, the last save wins, but git keeps both versions.
 
+## Keeping a page on this computer
+
+Some pages shouldn't leave your computer, even for a private repository: a diary, passwords, notes for your therapist. Open the page's **•••** menu and turn on **Keep on this device only**. A cloud in the top bar and the sidebar marks it.
+
+- The page, its sub-pages and the images only it uses are never committed, so they're never pushed or synced. They stay in your workspace folder.
+- If the page was synced before, it leaves the repository, and your other devices remove their copy when they next sync. The versions committed before stay in the repository's history.
+- The setting is `sync: false` in the page's frontmatter, so it stays with the page when you rename or move it.
+- If another device syncs a page with the same name, yours moves aside as "*Page* (on this device)" rather than being replaced.
+
+**Settings → Git &amp; sync** lists these pages, with **Sync again** for each. You can also keep other files here, with patterns written as in a `.gitignore` file (for example `*.secret`). Those are saved on this computer only.
+
 ## Using git yourself
 
 It's an ordinary repository, so any git tool works on it:

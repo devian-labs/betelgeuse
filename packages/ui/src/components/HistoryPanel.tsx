@@ -1,7 +1,9 @@
-import { Bot, History, RotateCcw, User, X } from "lucide-react";
+import { Bot, CloudOff, History, RotateCcw, User, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Commit } from "../lib/api";
+import { syncAccess } from "../lib/local";
 import { timeAgo } from "../lib/time";
+import { useVault } from "../lib/vault";
 
 const isAgent = (c: Commit) => c.subject.startsWith("mcp:") || /\bmcp\b|agent/i.test(c.author);
 
@@ -19,6 +21,8 @@ export function HistoryPanel({
   const [commits, setCommits] = useState<Commit[] | null>(null);
   const [selected, setSelected] = useState<Commit | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const { notes } = useVault();
+  const local = syncAccess(path, notes).local;
 
   useEffect(() => {
     api.gitLog(path, 100).then(setCommits).catch(() => setCommits([]));
@@ -42,7 +46,13 @@ export function HistoryPanel({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2">
-        {commits?.length === 0 && (
+        {local && (
+          <p className="mx-2 my-2 flex gap-2 rounded-md bg-hover px-3 py-2 text-xs leading-relaxed text-muted">
+            <CloudOff size={14} className="mt-px shrink-0" />
+            <span>This page is kept on this device, so its changes aren't committed. {commits?.length ? "The versions below are from before." : ""}</span>
+          </p>
+        )}
+        {!local && commits?.length === 0 && (
           <p className="px-2 py-3 text-sm text-muted">No commits yet. Changes are committed after a few seconds of quiet.</p>
         )}
         {commits?.map((c) => (
