@@ -83,7 +83,10 @@ writeFileSync(
     <Resource Language="en-us"/>
   </Resources>
   <Applications>
-    <Application Id="Betelgeuse" Executable="betelgeuse.exe" EntryPoint="Windows.FullTrustApplication">
+    <!-- SupportsMultipleInstances: a console alias (below) requires it. Each agent starts its own
+         betelgeuse-mcp, and the app could always be opened more than once, as any desktop program. -->
+    <Application Id="Betelgeuse" Executable="betelgeuse.exe" EntryPoint="Windows.FullTrustApplication"
+      desktop4:SupportsMultipleInstances="true">
       ${visuals(IDENTITY.displayName)}
       <Extensions>
         <!-- The MCP server, for AI agents: a stable command (%LOCALAPPDATA%\\Microsoft\\WindowsApps\\
