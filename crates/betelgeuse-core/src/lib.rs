@@ -5,6 +5,7 @@ pub mod frontmatter;
 pub mod git;
 #[cfg(feature = "libgit2")]
 pub mod git_lib;
+pub mod local_only;
 pub mod process;
 pub mod starter;
 #[cfg(feature = "telemetry")]

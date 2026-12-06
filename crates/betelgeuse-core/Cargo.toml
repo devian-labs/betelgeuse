@@ -32,3 +32,6 @@ libgit2-https = ["libgit2", "git2/https"]
 # Crash reports from the apps' Rust side, to PostHog (over the plugin store's HTTP client).
 telemetry = ["dep:ureq"]
 plugins = ["dep:ureq", "dep:zip", "dep:ed25519-dalek", "dep:sha2", "dep:hex", "dep:base64"]
+
+[dev-dependencies]
+tempfile = "3"

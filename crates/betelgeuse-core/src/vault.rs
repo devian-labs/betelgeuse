@@ -19,6 +19,8 @@ pub struct NoteMeta {
     pub kind: Option<String>,
     /// Frontmatter `ai`: `false` hides the page (and its sub-pages) from agents, `true` shares it.
     pub ai: Option<bool>,
+    /// Frontmatter `sync`: `false` keeps the page (and its sub-pages) on this device, out of git.
+    pub sync: Option<bool>,
     /// Frontmatter `order`: position among sibling pages (ascending; pages without one follow A–Z).
     pub order: Option<f64>,
     pub modified: u64,
@@ -187,6 +189,7 @@ fn meta_for(vault: &Path, abs: &Path) -> NoteMeta {
         tags: fm.get("tags").map(frontmatter::as_list).unwrap_or_default(),
         kind: fm_text(&fm, "type"),
         ai: fm.get("ai").and_then(frontmatter::as_flag),
+        sync: fm.get(crate::local_only::KEY).and_then(frontmatter::as_flag),
         order: fm.get("order").and_then(frontmatter::as_number),
         path: rel,
         modified,

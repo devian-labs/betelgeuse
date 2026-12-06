@@ -103,6 +103,7 @@ pub fn status(vault: &Path) -> Result<RepoStatus, String> {
 
 /// Stages everything and commits. Returns `None` when there was nothing to commit.
 pub fn commit_all(vault: &Path, message: &str) -> Result<Option<String>, String> {
+    keep_local(vault)?;
     run(vault, &["add", "-A"])?;
     if run(vault, &["diff", "--cached", "--quiet"]).is_ok() {
         return Ok(None);
@@ -111,8 +112,27 @@ pub fn commit_all(vault: &Path, message: &str) -> Result<Option<String>, String>
     run(vault, &["rev-parse", "--short", "HEAD"]).map(|s| Some(s.trim().to_string()))
 }
 
+/// Keeps pages kept on this device (`sync: false`, see `local_only`) and the person's own patterns
+/// out of git: writes `.git/info/exclude`, and takes files it covers that were committed before out
+/// of the index. Their files stay; the next commit records them as gone from the repository.
+pub fn keep_local(vault: &Path) -> Result<crate::local_only::LocalOnly, String> {
+    let local = crate::local_only::write_exclude(vault)?;
+    if !vault.join(".git/info/exclude").is_file() {
+        return Ok(local);
+    }
+    let tracked = run(vault, &["ls-files", "-z", "--cached", "--ignored", "--exclude-from=.git/info/exclude"])?;
+    let paths: Vec<&str> = tracked.split('\0').filter(|p| !p.is_empty()).collect();
+    for chunk in paths.chunks(200) {
+        let mut args = vec!["--literal-pathspecs", "rm", "--cached", "--quiet", "--ignore-unmatch", "--"];
+        args.extend(chunk);
+        run(vault, &args)?;
+    }
+    Ok(local)
+}
+
 /// Summarises staged-to-be changes as e.g. "Update Ideas, Welcome and 2 more".
 pub fn auto_message(vault: &Path) -> Option<String> {
+    keep_local(vault).ok()?; // first, so the changes are the ones that will be committed
     summarize(vault, &status(vault).ok()?.changes)
 }
 
@@ -121,14 +141,16 @@ pub(crate) fn summarize(vault: &Path, changes: &[Change]) -> Option<String> {
     if changes.is_empty() {
         return None;
     }
-    // Agents can read the git log, so commits never name pages hidden from them.
+    // Agents can read the git log, so commits never name pages hidden from them, and the repository
+    // never learns the names of pages kept on this device.
     let policy = crate::vault::ai_policy(vault);
+    let local = crate::local_only::scan(vault);
     let mut hidden = 0;
     let mut names: Vec<String> = changes
         .iter()
         .filter_map(|c| {
             let path = c.path.trim_end_matches('/');
-            if path.ends_with(".md") && !crate::vault::ai_visible(vault, path, &policy) {
+            if path.ends_with(".md") && (!crate::vault::ai_visible(vault, path, &policy) || local.contains(path)) {
                 hidden += 1;
                 return None;
             }
@@ -442,5 +464,35 @@ mod sync_tests {
         sync_merging(&a, None).unwrap();
         assert!(a.join("Plan (conflicted copy).md").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn kept_pages_and_the_persons_patterns_leave_the_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = dir.path();
+        fs::create_dir_all(v.join("Diary")).unwrap();
+        fs::write(v.join("Diary.md"), "dear diary\n").unwrap();
+        fs::write(v.join("Diary/Monday.md"), "monday\n").unwrap();
+        fs::write(v.join("Ideas.md"), "ideas\n").unwrap();
+        fs::write(v.join("keys.secret"), "hunter2\n").unwrap();
+        ensure_repo(v).unwrap();
+        let tracked = || run(v, &["ls-files"]).unwrap();
+        assert!(tracked().contains("Diary/Monday.md") && tracked().contains("keys.secret"));
+
+        fs::write(v.join("Diary.md"), "---\nsync: false\n---\ndear diary\n").unwrap();
+        crate::local_only::set_user_patterns(v, "*.secret\n").unwrap();
+        let message = auto_message(v).unwrap();
+        assert!(!message.contains("Diary"), "{message}");
+        commit_all(v, &message).unwrap();
+        assert_eq!(tracked(), ".gitignore\nIdeas.md\n");
+        assert!(v.join("Diary/Monday.md").exists() && v.join("keys.secret").exists());
+        assert!(status(v).unwrap().changes.is_empty());
+        assert_eq!(auto_message(v), None);
     }
 }

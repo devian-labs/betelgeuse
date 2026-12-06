@@ -28,7 +28,7 @@ export function webPlatform(options: { invoke: Platform["invoke"]; listen: Platf
     pickImport: async () => null,
     version: async () => process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0",
     fileUrl: () => "",
-    features: { agents: false, importer: false, pluginFolders: false, gitRemote: false, windowControls: false },
+    features: { agents: false, importer: false, pluginFolders: false, localPages: false, gitRemote: false, windowControls: false },
     switchWorkspace: options.switchWorkspace,
     account: options.account,
     env: { dev: process.env.NODE_ENV !== "production", unsplashKey: process.env.NEXT_PUBLIC_UNSPLASH_ACCESS_KEY ?? "" },

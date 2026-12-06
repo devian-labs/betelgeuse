@@ -38,7 +38,7 @@ export function tauriPlatform(kind: PlatformKind, rest: Pick<Platform, "env" | "
       const unlisten = win.onResized(check).catch(() => () => {});
       return () => void unlisten.then((f) => f());
     },
-    features: { agents: kind === "desktop", importer: kind === "desktop", pluginFolders: kind === "desktop", gitRemote: true, windowControls: kind === "desktop" },
+    features: { agents: kind === "desktop", importer: kind === "desktop", pluginFolders: kind === "desktop", localPages: kind === "desktop", gitRemote: true, windowControls: kind === "desktop" },
     ...rest,
   };
 }

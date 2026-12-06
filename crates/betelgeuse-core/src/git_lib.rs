@@ -198,8 +198,36 @@ fn status_with(vault: &Path, save: bool) -> Result<RepoStatus, String> {
     Ok(RepoStatus { branch: branch_name(&repo), changes, has_remote })
 }
 
+/// `git::keep_local` for libgit2: lists the pages kept on this device (`sync: false`, see
+/// `local_only`) in `.git/info/exclude` and takes any that were committed before out of the index.
+pub fn keep_local(vault: &Path) -> Result<crate::local_only::LocalOnly, String> {
+    let local = crate::local_only::write_exclude(vault)?;
+    let repo = open(vault)?;
+    let mut index = repo.index().map_err(err)?;
+    let gone: Vec<String> = index.iter().map(|e| String::from_utf8_lossy(&e.path).into_owned()).filter(|p| local.contains(p)).collect();
+    if !gone.is_empty() {
+        for p in &gone {
+            index.remove_path(Path::new(p)).map_err(err)?;
+        }
+        index.write().map_err(err)?;
+    }
+    Ok(local)
+}
+
+/// A path as a pathspec that matches just it (libgit2 reads `*?[` in pathspecs as wildcards).
+fn literal(path: &str) -> String {
+    path.chars().fold(String::with_capacity(path.len()), |mut s, c| {
+        if "\\*?[".contains(c) {
+            s.push('\\');
+        }
+        s.push(c);
+        s
+    })
+}
+
 /// Stages everything and commits. Returns `None` when there was nothing to commit.
 pub fn commit_all(vault: &Path, message: &str) -> Result<Option<String>, String> {
+    keep_local(vault)?;
     let repo = open(vault)?;
     let mut index = repo.index().map_err(err)?;
     index.add_all(["*"], IndexAddOption::DEFAULT, None).map_err(err)?;
@@ -223,6 +251,7 @@ fn short(id: Oid) -> String {
 
 /// Commits whatever changed, with a message naming the pages. Returns `None` when nothing had.
 pub fn commit_changes(vault: &Path) -> Result<Option<String>, String> {
+    keep_local(vault)?; // first, so the changes are the ones that will be committed
     let changes = status(vault)?.changes;
     match crate::git::summarize(vault, &changes) {
         Some(message) => commit_all(vault, &message),
@@ -279,12 +308,13 @@ pub fn commit_paths(vault: &Path, paths: &[String], message: &str, author: (&str
 }
 
 fn commit_paths_once(vault: &Path, paths: &[String], message: &str, (name, email): (&str, &str)) -> Result<Option<String>, String> {
-    let repo = open(vault)?;
-    let mut index = repo.index().map_err(err)?;
-    let specs: Vec<&str> = paths.iter().map(String::as_str).filter(|p| !p.is_empty()).collect();
+    let specs: Vec<String> = paths.iter().filter(|p| !p.is_empty()).map(|p| literal(p)).collect();
     if specs.is_empty() {
         return Ok(None);
     }
+    keep_local(vault)?;
+    let repo = open(vault)?;
+    let mut index = repo.index().map_err(err)?;
     index.add_all(specs.iter(), IndexAddOption::DEFAULT, None).map_err(err)?;
     index.update_all(specs.iter(), None).map_err(err)?; // files that left
     index.write().map_err(err)?;
@@ -456,7 +486,10 @@ pub fn integrate(vault: &Path) -> Result<Integrated, String> {
         repo.find_reference(&format!("refs/heads/{branch}"))
             .and_then(|mut r| r.set_target(theirs.id(), "Sync: fast-forward"))
             .map_err(err)?;
-        // Everything local was just committed, so forcing only ever writes the remote's changes.
+        // Everything local was just committed, so forcing only ever writes the remote's changes,
+        // once pages kept on this device are out of their way.
+        let tree = theirs.tree().map_err(err)?;
+        crate::local_only::move_aside(vault, &|p| tree.get_path(Path::new(p)).is_ok())?;
         repo.checkout_head(Some(CheckoutBuilder::new().force())).map_err(err)?;
         return Ok(Integrated { updated: true, conflicts: vec![] });
     }
@@ -467,6 +500,7 @@ pub fn integrate(vault: &Path) -> Result<Integrated, String> {
     let sig = signature(&repo)?;
     let message = if conflicts.is_empty() { "Merge changes from other devices".to_string() } else { format!("Merge changes from other devices ({} conflicted)", conflicts.len()) };
     repo.commit(Some("HEAD"), &sig, &sig, &message, &tree, &[&ours, &theirs]).map_err(err)?;
+    crate::local_only::move_aside(vault, &|p| tree.get_path(Path::new(p)).is_ok())?;
     repo.checkout_head(Some(CheckoutBuilder::new().force())).map_err(err)?;
     Ok(Integrated { updated: true, conflicts })
 }
@@ -716,6 +750,53 @@ mod tests {
         assert_eq!(log[0].author, "bot via Betelgeuse MCP");
         assert_eq!(show(&vault, &log[1].hash, &log[1].path).unwrap(), "first draft of the plan\n");
         assert_eq!(status(&vault).unwrap().changes.len(), 1, "only Other.md is left");
+    }
+
+    #[test]
+    fn pages_kept_on_a_device_leave_the_repository_and_survive_syncs() {
+        let (_remote, url) = bare("local-remote");
+        let a = temp("local-a");
+        std::fs::create_dir_all(a.join("Diary")).unwrap();
+        std::fs::write(a.join("Diary.md"), "dear diary\n").unwrap();
+        std::fs::write(a.join("Diary/Monday.md"), "monday\n").unwrap();
+        std::fs::write(a.join("Ideas.md"), "ideas\n").unwrap();
+        connect(&a, &url, &AUTH(), &|_, _| true).unwrap();
+        let b = temp("local-b");
+        connect(&b, &url, &AUTH(), &|_, _| true).unwrap();
+        assert!(b.join("Diary/Monday.md").exists());
+
+        // Device A keeps the diary to itself; B edits it before hearing of that.
+        std::fs::write(a.join("Diary.md"), "---\nsync: false\n---\ndear diary, a secret\n").unwrap();
+        assert!(commit_changes(&a).unwrap().is_some());
+        let committed = |v: &Path, p: &str| open(v).unwrap().head().unwrap().peel_to_tree().unwrap().get_path(Path::new(p)).is_ok();
+        assert!(!committed(&a, "Diary.md") && !committed(&a, "Diary/Monday.md"));
+        assert_eq!(std::fs::read_to_string(a.join("Diary.md")).unwrap(), "---\nsync: false\n---\ndear diary, a secret\n");
+        assert!(status(&a).unwrap().changes.is_empty(), "kept pages aren't changes");
+        let subject = open(&a).unwrap().head().unwrap().peel_to_commit().unwrap().message().unwrap_or("").to_string();
+        assert!(!subject.contains("Diary"), "{subject}");
+        std::fs::write(b.join("Diary.md"), "b wrote this\n").unwrap();
+        sync(&a);
+        sync(&b); // B's edit beats A's removal, so the diary is back in the repository
+        assert_eq!(std::fs::read_to_string(b.join("Diary.md")).unwrap(), "b wrote this\n");
+        assert!(!b.join("Diary/Monday.md").exists(), "the sub-page left with A's removal");
+
+        // A syncs again: its own diary steps aside instead of being overwritten.
+        sync(&a);
+        assert_eq!(std::fs::read_to_string(a.join("Diary.md")).unwrap(), "b wrote this\n");
+        assert_eq!(std::fs::read_to_string(a.join("Diary (on this device).md")).unwrap(), "---\nsync: false\n---\ndear diary, a secret\n");
+        assert_eq!(std::fs::read_to_string(a.join("Diary (on this device)/Monday.md")).unwrap(), "monday\n");
+        assert!(!committed(&a, "Diary (on this device).md"));
+        assert!(status(&a).unwrap().changes.is_empty());
+
+        // An agent's commit of a kept page commits nothing of it.
+        std::fs::write(a.join("Diary (on this device).md"), "---\nsync: false\n---\nmore\n").unwrap();
+        let agent = ("bot via Betelgeuse MCP", "mcp@betelgeuse.local");
+        assert_eq!(commit_paths(&a, &["Diary (on this device).md".into()], "mcp: update", agent).unwrap(), None);
+
+        // Sharing it again puts it back.
+        std::fs::write(a.join("Diary (on this device).md"), "shared now\n").unwrap();
+        commit_changes(&a).unwrap();
+        assert!(committed(&a, "Diary (on this device)/Monday.md"));
     }
 
     #[test]

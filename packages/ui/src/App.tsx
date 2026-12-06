@@ -433,6 +433,15 @@ export default function App() {
     [aiPolicy, refresh],
   );
 
+  const setPageSync = useCallback(
+    async (path: string, local: boolean) => {
+      const { frontmatter, body } = splitNote(await api.readNote(path));
+      await api.writeNote(path, joinNote(patchFrontmatter(frontmatter, { sync: local ? false : null }), body));
+      await refresh();
+    },
+    [refresh],
+  );
+
   // Dragging a page in the sidebar: write the few `order` values that put it where it was dropped.
   const reorderPage = useCallback(
     async (path: string, siblings: string[], gap: number) => {
@@ -503,8 +512,8 @@ export default function App() {
   );
 
   const ctx: VaultContextValue = useMemo(
-    () => ({ notes, refreshKey, openPage, peek: setPeekPath, createPage, refresh, renamed, aiPolicy, setPageAi }),
-    [notes, refreshKey, openPage, createPage, refresh, renamed, aiPolicy, setPageAi],
+    () => ({ notes, refreshKey, openPage, peek: setPeekPath, createPage, refresh, renamed, aiPolicy, setPageAi, setPageSync }),
+    [notes, refreshKey, openPage, createPage, refresh, renamed, aiPolicy, setPageAi, setPageSync],
   );
   const tree = useMemo(() => buildTree(notes), [notes]);
 

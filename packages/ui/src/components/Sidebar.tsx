@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Eye,
+  CloudOff,
   EyeOff,
   FileText,
   Heart,
@@ -485,6 +486,11 @@ function TreeRow({ node, depth, parent, ...p }: RowProps) {
         )}
         <span className="relative grid size-6 shrink-0 place-items-center text-faint">{icon}</span>
         <span className="min-w-0 flex-1 truncate">{node.title}</span>
+        {node.note?.sync === false && (
+          <span title="Kept on this device: not committed or synced" className="shrink-0 text-faint group-hover/row:hidden">
+            <CloudOff size={13} />
+          </span>
+        )}
         {aiBadges && node.note && !aiAccess(node.note.path, p.notes, aiPolicy).visible && (
           <span title="Hidden from AI agents" className="shrink-0 text-faint group-hover/row:hidden">
             <EyeOff size={13} />

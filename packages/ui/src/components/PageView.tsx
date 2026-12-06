@@ -2,6 +2,7 @@ import {
   ChevronRight,
   ArrowUpRight,
   Bot,
+  CloudOff,
   EyeOff,
   Calendar,
   ChevronsRight,
@@ -38,6 +39,8 @@ import { labelColor, tagColor } from "../lib/colors";
 import { timeAgo } from "../lib/time";
 import { ancestorKeys, resolveWikiLink } from "../lib/tree";
 import { aiAccess, type AiAccess } from "../lib/ai";
+import { KEEP_LOCAL_CONFIRM, syncAccess, type SyncAccess } from "../lib/local";
+import { platform } from "../platform";
 import { wantsNewTab } from "../lib/nav";
 import { useVault } from "../lib/vault";
 import { CoverBox, CoverCredit, CoverPicker, photoCover } from "./Cover";
@@ -244,6 +247,7 @@ export function PageView(p: Props) {
   // Use this page's live frontmatter (it may not be saved yet) for its own flag.
   const ownAi = values.ai === true || values.ai === false ? values.ai : null;
   const ai = aiAccess(path, notes.map((n) => (n.path === path ? { ...n, ai: ownAi } : n)), aiPolicy);
+  const sync = syncAccess(path, notes.map((n) => (n.path === path ? { ...n, sync: values.sync === false ? false : null } : n)));
   const parent = parentOf(path);
   const parentIsDb = !!parent && notes.find((n) => n.path === parent)?.kind === "database";
   const isDb = values.type === "database";
@@ -271,7 +275,7 @@ export function PageView(p: Props) {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <TopBar {...p} path={path} meta={meta} saving={saving} onMenu={setMenu} hiddenFromAi={!ai.visible} />
+      <TopBar {...p} path={path} meta={meta} saving={saving} onMenu={setMenu} hiddenFromAi={!ai.visible} local={sync.local} />
 
       <div className="relative min-h-0 flex-1">
       {!peekMode && !isDb && <Outline key={`${path}:${editorKey}`} scroller={scroller} />}
@@ -517,6 +521,11 @@ export function PageView(p: Props) {
             const inherited = aiAccess(path, notes.map((n) => (n.path === path ? { ...n, ai: null } : n)), aiPolicy);
             patch({ ai: inherited.visible === visible ? null : visible });
           }}
+          sync={platform().features.localPages ? sync : undefined}
+          onSync={async (local) => {
+            if (local && !(await platform().confirm(KEEP_LOCAL_CONFIRM, { title: `Keep “${meta?.title ?? titleOf(path)}” on this device?`, okLabel: "Keep on this device" }))) return;
+            patch({ sync: local ? false : null });
+          }}
           favorite={p.favorite}
           onToggleFavorite={p.onToggleFavorite}
         />
@@ -533,7 +542,7 @@ function HeadButton({ icon, label, onClick }: { icon: React.ReactNode; label: st
   );
 }
 
-function TopBar(p: Props & { meta?: NoteMeta; saving: boolean; onMenu: (el: HTMLElement) => void; hiddenFromAi?: boolean }) {
+function TopBar(p: Props & { meta?: NoteMeta; saving: boolean; onMenu: (el: HTMLElement) => void; hiddenFromAi?: boolean; local?: boolean }) {
   const { notes, openPage } = useVault();
   const crumbs = ancestorKeys(p.path).map((key) => {
     const note = notes.find((n) => n.path === `${key}.md`);
@@ -575,6 +584,11 @@ function TopBar(p: Props & { meta?: NoteMeta; saving: boolean; onMenu: (el: HTML
             <span className="truncate">{p.meta?.title ?? titleOf(p.path)}</span>
           </span>
         </div>
+      )}
+      {p.local && (
+        <span title="Kept on this device: not committed or synced" className="flex shrink-0 items-center gap-1 rounded-full bg-hover px-2 py-0.5 text-xs text-muted">
+          <CloudOff size={12} /> On this device
+        </span>
       )}
       {p.hiddenFromAi && (
         <span title="AI agents can't see this page" className="flex shrink-0 items-center gap-1 rounded-full bg-hover px-2 py-0.5 text-xs text-muted">
@@ -623,6 +637,8 @@ function PageMenu({
   onCopyPath,
   ai,
   onAi,
+  sync,
+  onSync,
 }: {
   anchor: HTMLElement;
   values: Record<string, unknown>;
@@ -637,6 +653,9 @@ function PageMenu({
   onCopyPath: () => void;
   ai: AiAccess;
   onAi: (visible: boolean) => void;
+  /** Left out where pages can't be kept on the device (the web app). */
+  sync?: SyncAccess;
+  onSync: (local: boolean) => void;
 }) {
   const font = values.font ?? "default";
   const fonts: [string, string, string][] = [
@@ -676,6 +695,17 @@ function PageMenu({
       ) : (
         <MenuItem icon={<Bot size={15} />} label="Visible to AI agents" right={<Toggle on={ai.visible} />} onClick={() => onAi(!ai.visible)} />
       )}
+      {sync &&
+        (sync.source === "parent" ? (
+          <div className="px-2 py-1.5 text-xs leading-relaxed text-muted">
+            <span className="flex items-center gap-1.5 font-medium text-ink">
+              <CloudOff size={14} /> Kept on this device
+            </span>
+            Because “{sync.from?.title}” is. Sub-pages follow their parent.
+          </div>
+        ) : (
+          <MenuItem icon={<CloudOff size={15} />} label="Keep on this device only" right={<Toggle on={sync.local} />} onClick={act(() => onSync(!sync.local))} />
+        ))}
       <MenuDivider />
       {onToggleFavorite && <MenuItem icon={<Star size={15} />} label={favorite ? "Remove from Favorites" : "Add to Favorites"} onClick={act(onToggleFavorite)} />}
       <MenuItem icon={<Link2 size={15} />} label="Copy link" hint="[[…]]" onClick={act(onCopyPath)} />
