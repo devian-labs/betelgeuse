@@ -3,6 +3,7 @@
 node_modules
 dist
 dist-plugins
+dist-store
 packages/*/dist
 /target
 apps/desktop/src-tauri/target

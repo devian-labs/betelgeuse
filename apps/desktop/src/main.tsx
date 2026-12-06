@@ -11,7 +11,8 @@ import "@betelgeuse/ui/index.css";
 installPlatform(
   tauriPlatform("desktop", {
     env: { dev: import.meta.env.DEV, unsplashKey: import.meta.env.VITE_UNSPLASH_ACCESS_KEY ?? "" },
-    updates: { check, relaunch },
+    // The Microsoft Store build (VITE_STORE_BUILD) leaves updates to the Store.
+    updates: import.meta.env.VITE_STORE_BUILD ? undefined : { check, relaunch },
   }),
 );
 

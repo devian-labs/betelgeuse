@@ -11,6 +11,7 @@
     "tauri": "tauri",
     "app": "tauri dev",
     "mcp:build": "node scripts/mcp.mjs",
+    "store:build": "node scripts/msix.mjs",
     "test": "node --import tsx --test tests/*.test.mjs && cargo test --manifest-path src-tauri/Cargo.toml --workspace",
     "build:app": "tauri build",
     "typecheck": "tsc --noEmit",

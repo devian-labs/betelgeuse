@@ -487,6 +487,16 @@ fn mcp_info(state: State<AppState>) -> Result<McpInfo, String> {
     // Bundled next to the app's own executable (Contents/MacOS on macOS); `tauri dev` puts it next
     // to the dev build. A stable path, so agents' configs keep working across updates.
     let name = if cfg!(windows) { "betelgeuse-mcp.exe" } else { "betelgeuse-mcp" };
+    // In the Store package the app's own folder changes with every update and other programs can't
+    // run files in it, so agents use the package's command alias instead (AppxManifest.xml).
+    if cfg!(all(windows, feature = "store")) {
+        let aliases = dirs::data_local_dir().ok_or("No local app data folder")?.join("Microsoft").join("WindowsApps");
+        return Ok(McpInfo {
+            built: true,
+            server_path: aliases.join(name).to_string_lossy().into_owned(),
+            vault: vault(&state)?.to_string_lossy().into_owned(),
+        });
+    }
     let server = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name(name);
     Ok(McpInfo {
         built: server.is_file(),
@@ -665,11 +675,14 @@ fn set_crash_reports(enabled: bool, distinct_id: Option<String>) -> Result<(), S
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let state: AppState = Arc::default();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_process::init());
+    // The Microsoft Store updates its own installs.
+    #[cfg(not(feature = "store"))]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .manage(state.clone())
         .setup(move |app| {
             if let Ok(config) = app.path().app_config_dir() {
