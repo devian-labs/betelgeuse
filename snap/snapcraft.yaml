@@ -1,0 +1,64 @@
+# The Snap Store package (Ubuntu's App Center). It wraps the .deb that `npm run snap:build -w
+# @betelgeuse/desktop` builds with the `store` feature (no in-app updater: the Snap Store delivers
+# updates) into dist-snap/betelgeuse.deb. See CONTRIBUTING.md, Snap Store.
+#
+# The name must be registered to us in the Snap Store (`snapcraft register betelgeuse`). If it's
+# taken, change `name` here; the app reads its snap name at run time ($SNAP_NAME).
+name: betelgeuse
+title: Betelgeuse
+# Set by `npm run version:set`.
+version: '0.5.2'
+summary: Block-based notes on plain Markdown + git, open to AI agents over MCP
+description: |
+  Betelgeuse is a free, open-source notes app in the spirit of Notion, where every page is a plain
+  Markdown file in a git repository on your own computer.
+
+  - Block editor: headings, to-dos, callouts, toggles, columns, tables, code and images
+  - Databases with table, board and calendar views, stored as readable Markdown
+  - Every change is versioned with git; sync with GitHub or any git host
+  - An open MCP server lets AI agents (Claude, Cursor, Codex…) read and write your workspace, with
+    per-page control over what they can see
+  - No account, no lock-in: your notes are files you keep
+
+  Your workspace lives in ~/Betelgeuse unless you choose another folder in your home folder.
+  AI agents connect with the command `betelgeuse.mcp` (Connect agents in the sidebar shows the setup).
+website: https://betelgeuse.pro
+source-code: https://github.com/devian-labs/betelgeuse
+issues: https://github.com/devian-labs/betelgeuse/issues
+license: MIT
+icon: apps/desktop/src-tauri/icons/icon.png
+base: core22
+grade: stable
+confinement: strict
+
+# WebKitGTK looks for its helper processes at the path it was built with.
+layout:
+  /usr/lib/$SNAPCRAFT_ARCH_TRIPLET/webkit2gtk-4.1:
+    bind: $SNAP/usr/lib/$SNAPCRAFT_ARCH_TRIPLET/webkit2gtk-4.1
+
+apps:
+  betelgeuse:
+    command: usr/bin/betelgeuse
+    desktop: usr/share/applications/Betelgeuse.desktop
+    extensions: [gnome]
+    # home: the workspace (non-hidden files in your home folder); removable-media: a workspace on
+    # an external drive (connect it with `snap connect betelgeuse:removable-media`).
+    plugs: [home, removable-media, network, network-status, browser-support]
+  # The MCP server for AI agents: /snap/bin/betelgeuse.mcp
+  mcp:
+    command: usr/bin/betelgeuse-mcp
+    plugs: [home, removable-media, network]
+
+parts:
+  betelgeuse:
+    plugin: dump
+    source: dist-snap/betelgeuse.deb
+    source-type: deb
+    stage-packages:
+      - libwebkit2gtk-4.1-0
+      - libayatana-appindicator3-1
+    override-build: |
+      craftctl default
+      # Point the menu entry at the icon inside the snap.
+      sed -i 's|^Icon=betelgeuse$|Icon=/usr/share/icons/hicolor/128x128/apps/betelgeuse.png|' \
+        "$CRAFT_PART_INSTALL/usr/share/applications/Betelgeuse.desktop"

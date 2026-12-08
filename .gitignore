@@ -4,6 +4,7 @@ node_modules
 dist
 dist-plugins
 dist-store
+dist-snap
 packages/*/dist
 /target
 apps/desktop/src-tauri/target

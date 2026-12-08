@@ -8,8 +8,9 @@ repository = "https://github.com/devian-labs/betelgeuse"
 edition = "2021"
 
 [features]
-# The Microsoft Store build (scripts/msix.mjs): the Store delivers updates, so the in-app updater is
-# left out, and agents reach the MCP server through the package's `betelgeuse-mcp` command.
+# The store builds, Microsoft Store (scripts/msix.mjs) and Snap Store (scripts/snap.mjs): the store
+# delivers updates, so the in-app updater is left out. Agents reach the MCP server through the
+# package's own command (`betelgeuse-mcp` on Windows, `betelgeuse.mcp` in the snap).
 store = []
 
 [lib]

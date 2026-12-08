@@ -119,6 +119,20 @@ To publish a version: download the artifact, then in Partner Center open **Betel
 
 To install the package before submitting it, sign it with a self-signed certificate whose subject is the package's Publisher (`CN=A22A8FF6-…`, in `msix.mjs`), trust that certificate, and open the `.msix`.
 
+## Snap Store
+
+The Linux app is also in the Snap Store (Ubuntu's App Center) as **betelgeuse**. The snap wraps a `.deb` of the app:
+
+- It is built with the `store` feature and `VITE_STORE_BUILD`, which leave out the in-app updater: the Snap Store delivers updates.
+- It is strictly confined, with access to non-hidden files in your home folder (`home`) and, once connected, external drives (`snap connect betelgeuse:removable-media`). The workspace defaults to the real `~/Betelgeuse`, not the snap's own `~/snap/betelgeuse/…`.
+- AI agents reach its MCP server through the snap's command, `/snap/bin/betelgeuse.mcp`, which keeps working across updates. The Connect agents dialog shows it.
+
+Every run of the Release workflow builds it for amd64 and arm64 (job **Build (Snap, …)**, artifacts `snap-amd64` and `snap-arm64`). On Linux, `npm run snap:build -w @betelgeuse/desktop` builds it into `dist-snap/` (it needs `snapcraft` and LXD or Multipass).
+
+To publish a version: with the repository secret `SNAPCRAFT_STORE_CREDENTIALS` (the output of `snapcraft export-login --snaps=betelgeuse --acls=package_access,package_push,package_update,package_release -`), a release tag uploads both snaps to the `edge` channel. Try it with `sudo snap install betelgeuse --edge`, then promote it at [snapcraft.io](https://snapcraft.io/betelgeuse/releases) or with `snapcraft release betelgeuse <revision> stable`. Without the secret, download the artifacts and run `snapcraft upload --release=edge <file>.snap`.
+
+The store listing (icon, screenshots, contact, categories) is edited at snapcraft.io under **Listing**; the summary and description come from `snap/snapcraft.yaml`.
+
 ## Plugins
 
 Plugins live in `plugins/<id>/` and build against `packages/plugin-api`. `npm run plugins` typechecks and builds them all (CI runs it); a development build of the app (`npm run app`) loads them from their `dist/` folders. See the [plugin docs](https://betelgeuse.pro/docs/developers/plugins/).

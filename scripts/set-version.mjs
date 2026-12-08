@@ -43,6 +43,7 @@ replaceOnce("crates/betelgeuse-mcp/Cargo.toml", /^(version\s*=\s*)"[^"]+"/m, `$1
 replaceOnce("Cargo.lock", /(name = "betelgeuse-mcp"\nversion = )"[^"]+"/, `$1"${version}"`);
 replaceOnce("apps/mobile/src-tauri/tauri.conf.json", /("version":\s*)"[^"]+"/, `$1"${version}"`);
 replaceOnce("apps/mobile/src-tauri/Cargo.toml", /^(version\s*=\s*)"[^"]+"/m, `$1"${version}"`);
+replaceOnce("snap/snapcraft.yaml", /^(version:\s*)'[^']+'/m, `$1'${version}'`);
 setJson("apps/desktop/package.json", (j) => (j.version = version));
 setJson("apps/mobile/package.json", (j) => (j.version = version));
 setJson("apps/web/package.json", (j) => (j.version = version));

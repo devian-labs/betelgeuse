@@ -181,6 +181,61 @@ jobs:
           name: microsoft-store-msix
           path: dist-store/*.msix
 
+  snap:
+    name: Build (Snap, ${{ matrix.arch }})
+    # The Snap Store package (snap/snapcraft.yaml, apps/desktop/scripts/snap.mjs). With the
+    # SNAPCRAFT_STORE_CREDENTIALS secret, a tag also uploads it to the `edge` channel; promote it to
+    # `stable` at snapcraft.io (or `snapcraft release`) once you've tried it.
+    needs: [checks, version]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.version.result) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: ubuntu-22.04
+          - arch: arm64
+            platform: ubuntu-22.04-arm
+    runs-on: ${{ matrix.platform }}
+    env:
+      PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: snap
+      # Ubuntu 22.04, the same base as the snap (core22), so the .deb links to the libraries it ships.
+      - name: Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: npm ci
+      - run: npm run snap:build -w @betelgeuse/desktop -- --deb-only
+        env:
+          VITE_UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          VITE_POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
+          VITE_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+          POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+      - uses: snapcore/action-build@v1
+        id: snapcraft
+      - uses: actions/upload-artifact@v7
+        with:
+          name: snap-${{ matrix.arch }}
+          path: ${{ steps.snapcraft.outputs.snap }}
+      - if: env.PUBLISH == 'true'
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.snapcraft.outputs.snap }}
+          release: edge
+
   android:
     name: Build (Android)
     # After the desktop builds, so their draft release already exists to attach the APK to.

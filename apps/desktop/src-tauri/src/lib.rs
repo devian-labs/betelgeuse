@@ -244,6 +244,12 @@ fn spawn_autocommit(app: AppHandle, state: AppState) {
     });
 }
 
+/// Your home folder. In a snap, $HOME is the snap's own folder (~/snap/<name>/<revision>), which
+/// changes with every update and is deleted with the snap, so the workspace goes in the real one.
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("SNAP_REAL_HOME").map(PathBuf::from).or_else(dirs::home_dir)
+}
+
 #[tauri::command]
 fn current_vault(app: AppHandle, state: State<AppState>) -> Result<VaultInfo, String> {
     if let Ok(path) = vault(&state) {
@@ -254,7 +260,7 @@ fn current_vault(app: AppHandle, state: State<AppState>) -> Result<VaultInfo, St
         return activate(&app, &state, PathBuf::from(path), false);
     }
     let path = saved_vault(&app)
-        .or_else(|| dirs::home_dir().map(|h| h.join("Betelgeuse")))
+        .or_else(|| home_dir().map(|h| h.join("Betelgeuse")))
         .ok_or("could not determine a workspace location")?;
     activate(&app, &state, path, true)
 }
@@ -494,6 +500,14 @@ fn mcp_info(state: State<AppState>) -> Result<McpInfo, String> {
         return Ok(McpInfo {
             built: true,
             server_path: aliases.join(name).to_string_lossy().into_owned(),
+            vault: vault(&state)?.to_string_lossy().into_owned(),
+        });
+    }
+    // In a snap the app's folder changes with every update; the snap's `mcp` command doesn't.
+    if let Some(snap) = std::env::var_os("SNAP_NAME") {
+        return Ok(McpInfo {
+            built: true,
+            server_path: format!("/snap/bin/{}.mcp", snap.to_string_lossy()),
             vault: vault(&state)?.to_string_lossy().into_owned(),
         });
     }
