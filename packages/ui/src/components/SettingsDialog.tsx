@@ -804,6 +804,15 @@ function PrivacySection() {
         >
           <Switch checked={s.telemetry} onChange={(telemetry) => updateSettings({ telemetry })} label="Share anonymous usage and error reports" />
         </Row>
+        <Row
+          label="Fetch link previews"
+          hint="Bookmark cards load the linked page's title, description and image from the site, when you make one or open a page with one. Off, cards show the link alone until you ask for a preview."
+        >
+          <Switch checked={s.linkPreviews} onChange={(linkPreviews) => updateSettings({ linkPreviews })} label="Fetch link previews" />
+        </Row>
+        <Row label="Load embeds after a click" hint="Videos, maps and other embeds wait for a click before loading, so their sites aren't contacted until you ask.">
+          <Switch checked={s.embedsOnClick} onChange={(embedsOnClick) => updateSettings({ embedsOnClick })} label="Load embeds after a click" />
+        </Row>
       </div>
     </div>
   );
