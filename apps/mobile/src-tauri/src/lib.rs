@@ -124,10 +124,10 @@ fn save_asset(app: AppHandle, state: State<AppState>, name: String, bytes: Vec<u
     done
 }
 
-/// A web page's `<head>`, for a link's bookmark card (read off the main thread: it's the network).
+/// A web page's `<head>`, or an oEmbed answer, for a link's bookmark card (off the main thread: it's the network).
 #[tauri::command]
-async fn page_head(url: String) -> Result<betelgeuse_core::page_head::PageHead, String> {
-    tauri::async_runtime::spawn_blocking(move || betelgeuse_core::page_head::fetch(&url)).await.map_err(|e| e.to_string())?
+async fn fetch_page(url: String) -> Result<betelgeuse_core::page_fetch::Page, String> {
+    tauri::async_runtime::spawn_blocking(move || betelgeuse_core::page_fetch::fetch(&url)).await.map_err(|e| e.to_string())?
 }
 
 /// Returns raw bytes (an ArrayBuffer in JS) rather than a JSON number array.
@@ -251,7 +251,7 @@ pub fn run() {
             duplicate_note,
             save_asset,
             read_asset,
-            page_head,
+            fetch_page,
             rename_note,
             move_note,
             delete_note,

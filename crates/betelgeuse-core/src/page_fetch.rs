@@ -1,22 +1,26 @@
-//! A web page's `<head>`, for link previews (bookmark cards): its title, description, image and
-//! icon are read from it by the interface (packages/ui/src/lib/linkPreview.ts), so the desktop app,
-//! the phone apps and the web app's server share one parser. Fetched from this device, only when a
-//! card is made or shown, and never more than `MAX_BYTES`.
+//! Fetches what a link preview (a bookmark card) is read from: a page's `<head>` (its title,
+//! description, image and icon), or the small JSON a site's oEmbed endpoint answers with (YouTube,
+//! Vimeo, Spotify…: the dependable way to get their titles and thumbnails). The interface reads
+//! both (packages/ui/src/lib/linkPreview.ts), so the desktop app, the phone apps and the web app's
+//! server share one parser. Fetched from this device, only when a card is made or shown.
 use serde::Serialize;
 use std::io::Read;
 use std::time::Duration;
 use ureq::ResponseExt;
 
-/// Enough for heavy heads (YouTube's title comes ~830 KB in, after its scripts). Reading stops at
-/// `</head>`, so most pages send far less, and the rest of the page is never read.
-pub const MAX_BYTES: usize = 2 * 1024 * 1024;
+/// Of a page: reading stops at `</head>`, so most pages send far less than this.
+pub const MAX_HTML_BYTES: usize = 1024 * 1024;
+/// Of an oEmbed answer, a few hundred bytes in practice.
+pub const MAX_JSON_BYTES: usize = 256 * 1024;
 
 #[derive(Serialize, Debug)]
-pub struct PageHead {
+pub struct Page {
     /// Where the page ended up, after redirects (relative links in the head are from here).
     pub url: String,
-    /// The page's HTML up to the end of its `<head>`.
-    pub html: String,
+    /// "html", "json" or "other" (a PDF, an image: nothing to read, the address still makes a card).
+    pub kind: &'static str,
+    /// The HTML up to the end of its `<head>`, or the JSON; empty for "other".
+    pub body: String,
     /// Whether the site lets other pages show it in a frame (an Embed); false when its headers say no.
     pub embeddable: bool,
 }
@@ -33,7 +37,7 @@ pub fn embeddable(x_frame_options: Option<&str>, csp: Option<&str>) -> bool {
     }
 }
 
-pub fn fetch(url: &str) -> Result<PageHead, String> {
+pub fn fetch(url: &str) -> Result<Page, String> {
     let url = url.trim();
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("Only web links have previews".into());
@@ -48,25 +52,33 @@ pub fn fetch(url: &str) -> Result<PageHead, String> {
         .into();
     let mut res = agent
         .get(url)
-        .header("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1")
+        .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.1")
         .header("Accept-Language", "en;q=0.9, *;q=0.5")
         .call()
         .map_err(|e| format!("Couldn't load the page: {e}"))?;
     let final_url = res.get_uri().to_string();
     let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
     let embeddable = embeddable(header("x-frame-options").as_deref(), header("content-security-policy").as_deref());
-    let kind = res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
-    if !kind.is_empty() && !kind.contains("html") {
-        // A PDF, an image, a video: no head to read, but the address still makes a card.
-        return Ok(PageHead { url: final_url, html: String::new(), embeddable });
-    }
-    let html = read_head(res.body_mut().as_reader())?;
-    Ok(PageHead { url: final_url, html, embeddable })
+    let content_type = header("content-type").unwrap_or_default().to_ascii_lowercase();
+    let (kind, body) = if content_type.contains("json") {
+        ("json", read_all(res.body_mut().as_reader(), MAX_JSON_BYTES)?)
+    } else if content_type.is_empty() || content_type.contains("html") {
+        ("html", read_head(res.body_mut().as_reader())?)
+    } else {
+        ("other", String::new())
+    };
+    Ok(Page { url: final_url, kind, body, embeddable })
 }
 
-/// Reads up to the end of `</head>` (or `MAX_BYTES`), whichever comes first.
+fn read_all(reader: impl Read, limit: usize) -> Result<String, String> {
+    let mut bytes = Vec::new();
+    reader.take(limit as u64).read_to_end(&mut bytes).map_err(|e| format!("Couldn't read the page: {e}"))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Reads up to the end of `</head>` (or `MAX_HTML_BYTES`), whichever comes first.
 fn read_head(reader: impl Read) -> Result<String, String> {
-    let mut reader = reader.take(MAX_BYTES as u64);
+    let mut reader = reader.take(MAX_HTML_BYTES as u64);
     let mut bytes = Vec::with_capacity(32 * 1024);
     let mut chunk = [0u8; 16 * 1024];
     loop {
@@ -101,8 +113,9 @@ mod tests {
 
     #[test]
     fn reads_no_more_than_the_limit() {
-        let page = "a".repeat(MAX_BYTES * 2);
-        assert_eq!(read_head(page.as_bytes()).unwrap().len(), MAX_BYTES);
+        let page = "a".repeat(MAX_HTML_BYTES * 2);
+        assert_eq!(read_head(page.as_bytes()).unwrap().len(), MAX_HTML_BYTES);
+        assert_eq!(read_all("b".repeat(MAX_JSON_BYTES * 2).as_bytes(), MAX_JSON_BYTES).unwrap().len(), MAX_JSON_BYTES);
     }
 
     #[test]

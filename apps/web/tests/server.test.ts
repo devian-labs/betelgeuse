@@ -62,7 +62,7 @@ test("plugin downloads stay beside the store's list", () => {
 });
 
 test("link previews reach only the public internet", async () => {
-  const { checkUrl, fetchPageHead, isPublicAddress } = await import("../lib/server/page-head.ts");
+  const { checkUrl, fetchPage, isPublicAddress } = await import("../lib/server/page-fetch.ts");
   for (const a of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "::ffff:7f00:1", "::ffff:a9fe:a9fe"]) {
     assert.equal(isPublicAddress(a), false, a);
   }
@@ -72,20 +72,20 @@ test("link previews reach only the public internet", async () => {
   }
   assert.equal(checkUrl("https://example.com/a?b=1").hostname, "example.com");
   // A public name that resolves to this machine is turned away when connecting.
-  await assert.rejects(fetchPageHead("http://localtest.me/"), /public address|Couldn't load/);
+  await assert.rejects(fetchPage("http://localtest.me/"), /public address|Couldn't load/);
 });
 
 test("a link preview doesn't follow a redirect to a private address", async () => {
   const http = await import("node:http");
-  const { fetchPageHead } = await import("../lib/server/page-head.ts");
+  const { fetchPage } = await import("../lib/server/page-fetch.ts");
   let reached = false;
   const inside = http.createServer((_req, res) => ((reached = true), res.end("<head><title>secret</title></head>")));
   await new Promise<void>((r) => inside.listen(0, "127.0.0.1", r));
-  // fetchPageHead refuses 127.0.0.1 outright, so the redirect check is what's tested: checkUrl on the Location.
-  const { checkUrl } = await import("../lib/server/page-head.ts");
+  // fetchPage refuses 127.0.0.1 outright, so the redirect check is what's tested: checkUrl on the Location.
+  const { checkUrl } = await import("../lib/server/page-fetch.ts");
   const port = (inside.address() as { port: number }).port;
   assert.throws(() => checkUrl(new URL(`http://127.0.0.1:${port}/`, "https://example.com/").toString()));
-  await assert.rejects(fetchPageHead(`http://127.0.0.1:${port}/`));
+  await assert.rejects(fetchPage(`http://127.0.0.1:${port}/`));
   assert.equal(reached, false);
   inside.close();
 });

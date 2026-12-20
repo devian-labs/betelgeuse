@@ -1,8 +1,11 @@
 /**
  * Link previews: what a bookmark card shows (title, description, image, icon) and how an embed is
- * framed. The page's `<head>` comes from the app's backend (`page_head`: the desktop and phone apps
- * fetch it themselves, the web app through its server) and is read here, so every app shows the same
- * card. Previews are kept on this device for a week, so a card doesn't fetch each time it's shown.
+ * framed. Sites with an oEmbed endpoint (YouTube, Vimeo, Spotify, Loom, Figma, CodePen) are asked
+ * there: a small JSON answer with the title, author and thumbnail, made for this. Any other page's
+ * `<head>` is read for its Open Graph tags, and for the oEmbed answer it names when its tags fall
+ * short. The app's backend fetches both (`fetch_page`: the desktop and phone apps themselves, the
+ * web app through its server) and they're read here, so every app shows the same card. Previews are
+ * kept on this device for a week, so a card doesn't fetch each time it's shown.
  */
 import { api } from "./api";
 
@@ -72,6 +75,51 @@ export function parsePreview(html: string, pageUrl: string, embeddable = true): 
   if (!icon) icon = absolute("/favicon.ico", pageUrl);
   const site = clean(meta("og:site_name", "application-name")) || hostOf(pageUrl);
   return { url: pageUrl, title, description, image, icon, site, embeddable };
+}
+
+// ---------- oEmbed ----------
+
+/** The site's own oEmbed endpoint for a link, for the sites known to have one. */
+export function oembedEndpoint(raw: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.replace(/^(www|m)\./, "");
+  const q = encodeURIComponent(u.toString());
+  if (host === "youtube.com" || host === "youtu.be" || host === "music.youtube.com") return `https://www.youtube.com/oembed?format=json&url=${q}`;
+  if (host === "vimeo.com") return `https://vimeo.com/api/oembed.json?url=${q}`;
+  if (host === "open.spotify.com") return `https://open.spotify.com/oembed?url=${q}`;
+  if (host === "loom.com") return `https://www.loom.com/v1/oembed?url=${q}`;
+  if (host === "figma.com") return `https://www.figma.com/api/oembed?url=${q}`;
+  if (host === "codepen.io") return `https://codepen.io/api/oembed?format=json&url=${q}`;
+  return null;
+}
+
+/** The oEmbed answer a page names in its head (`<link type="application/json+oembed">`). */
+export function discoverOembed(html: string, pageUrl: string): string | null {
+  const doc = new DOMParser().parseFromString(html || "<head></head>", "text/html");
+  return absolute(doc.querySelector('link[type="application/json+oembed" i]')?.getAttribute("href"), pageUrl);
+}
+
+/** A card from an oEmbed answer (JSON); throws when it isn't one. */
+export function parseOembed(json: string, pageUrl: string): Preview {
+  const o = JSON.parse(json) as Record<string, unknown>;
+  if (!o || typeof o !== "object") throw new Error("not an oEmbed answer");
+  const text = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+  const author = text(o.author_name);
+  const provider = typeof o.provider_url === "string" ? o.provider_url : pageUrl;
+  return {
+    url: pageUrl,
+    title: text(o.title),
+    description: author ? `By ${author}` : "",
+    image: absolute(text(o.thumbnail_url), pageUrl),
+    icon: absolute("/favicon.ico", provider),
+    site: text(o.provider_name) || hostOf(pageUrl),
+    embeddable: true,
+  };
 }
 
 // ---------- embeds ----------
@@ -199,15 +247,41 @@ export function getPreview(url: string): Promise<Preview> {
   if (hit) return Promise.resolve(hit);
   let pending = inFlight.get(url);
   if (!pending) {
-    pending = api
-      .pageHead(url)
-      .then((head) => {
-        const preview = parsePreview(head.html, head.url || url, head.embeddable);
-        keep(url, preview);
-        return preview;
-      })
+    pending = loadPreview(url)
+      .then((preview) => (keep(url, preview), preview))
       .finally(() => inFlight.delete(url));
     inFlight.set(url, pending);
   }
   return pending;
+}
+
+/** The site's oEmbed answer if it has one, else the page's tags (filled from the oEmbed it names). */
+async function loadPreview(url: string): Promise<Preview> {
+  const endpoint = oembedEndpoint(url);
+  if (endpoint) {
+    const answer = await api.fetchPage(endpoint).catch(() => null);
+    if (answer?.kind === "json") {
+      const preview = (() => {
+        try {
+          return parseOembed(answer.body, url);
+        } catch {
+          return null;
+        }
+      })();
+      if (preview?.title) return preview;
+    }
+  }
+  const page = await api.fetchPage(url);
+  const at = page.url || url;
+  const preview = parsePreview(page.kind === "html" ? page.body : "", at, page.embeddable);
+  if (page.kind !== "html" || (preview.title && preview.image)) return preview;
+  const named = discoverOembed(page.body, at);
+  const answer = named ? await api.fetchPage(named).catch(() => null) : null;
+  if (answer?.kind !== "json") return preview;
+  try {
+    const o = parseOembed(answer.body, at);
+    return { ...preview, title: preview.title || o.title, description: preview.description || o.description, image: preview.image ?? o.image, site: preview.site || o.site };
+  } catch {
+    return preview;
+  }
 }

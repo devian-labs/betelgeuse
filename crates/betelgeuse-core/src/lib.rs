@@ -7,7 +7,7 @@ pub mod git;
 pub mod git_lib;
 pub mod local_only;
 #[cfg(feature = "link-preview")]
-pub mod page_head;
+pub mod page_fetch;
 pub mod process;
 pub mod starter;
 #[cfg(feature = "telemetry")]

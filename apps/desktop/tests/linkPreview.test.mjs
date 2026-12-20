@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 const window = new Window({ url: "http://localhost" });
 globalThis.DOMParser ??= window.DOMParser;
-const { embedFor, hostOf, isWebUrl, parsePreview } = await import("../../../packages/ui/src/lib/linkPreview.ts");
+const { discoverOembed, embedFor, hostOf, isWebUrl, oembedEndpoint, parseOembed, parsePreview } = await import("../../../packages/ui/src/lib/linkPreview.ts");
 
 test("a page's Open Graph tags make the card", () => {
   const html = `<html><head>
@@ -62,4 +62,33 @@ test("pasted text counts as a link only when it's one web address", () => {
   assert.ok(!isWebUrl("ftp://example.com"));
   assert.ok(!isWebUrl("javascript:alert(1)"));
   assert.equal(hostOf("https://www.example.com/x"), "example.com");
+});
+
+test("sites with an oEmbed endpoint are asked there", () => {
+  assert.equal(oembedEndpoint("https://www.youtube.com/watch?v=jNQXAC9IVRw"), "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DjNQXAC9IVRw");
+  assert.match(oembedEndpoint("https://youtu.be/jNQXAC9IVRw"), /^https:\/\/www\.youtube\.com\/oembed\?/);
+  assert.match(oembedEndpoint("https://vimeo.com/76979871"), /^https:\/\/vimeo\.com\/api\/oembed\.json\?url=/);
+  assert.match(oembedEndpoint("https://open.spotify.com/track/x"), /^https:\/\/open\.spotify\.com\/oembed\?url=/);
+  assert.equal(oembedEndpoint("https://example.com/article"), null);
+});
+
+test("an oEmbed answer makes the card", () => {
+  const answer = JSON.stringify({ title: "Me at the zoo", author_name: "jawed", provider_name: "YouTube", provider_url: "https://www.youtube.com/", thumbnail_url: "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg", type: "video" });
+  assert.deepEqual(parseOembed(answer, "https://www.youtube.com/watch?v=jNQXAC9IVRw"), {
+    url: "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+    title: "Me at the zoo",
+    description: "By jawed",
+    image: "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
+    icon: "https://www.youtube.com/favicon.ico",
+    site: "YouTube",
+    embeddable: true,
+  });
+  assert.throws(() => parseOembed("not json", "https://e.com/"));
+  assert.equal(parseOembed(JSON.stringify({ thumbnail_url: "javascript:alert(1)" }), "https://e.com/").image, null);
+});
+
+test("a page's own oEmbed link is found in its head", () => {
+  const html = '<head><link rel="alternate" type="application/json+oembed" href="/oembed?url=x&amp;format=json"></head>';
+  assert.equal(discoverOembed(html, "https://flickr.com/photos/1"), "https://flickr.com/oembed?url=x&format=json");
+  assert.equal(discoverOembed("<head></head>", "https://e.com/"), null);
 });
