@@ -21,7 +21,8 @@ const csp = [
   "img-src * data: blob:",
   "media-src * data: blob:",
   "font-src 'self' data:",
-  `connect-src 'self' ${github} https://api.unsplash.com${dev ? " ws:" : ""}`,
+  // blob: and data: are this page's own memory: a pasted image is read from one to save it.
+  `connect-src 'self' blob: data: ${github} https://api.unsplash.com${dev ? " ws:" : ""}`,
   "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'none'",
