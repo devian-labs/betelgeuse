@@ -16,10 +16,10 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
-import { Check, ChevronDown, Copy, FileText, Image as ImageIcon, Maximize2, Trash2, WrapText, X } from "lucide-react";
+import { Check, ChevronDown, Copy, FileText, Image as ImageIcon, Maximize2, Trash2, Upload, WrapText, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { common, createLowlight } from "lowlight";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { IconPicker } from "../components/LazyIconPicker";
 import { MenuItem, Popover } from "../components/Popover";
 import { DatabaseView } from "../database/DatabaseView";
@@ -749,6 +749,10 @@ function CodeBlockView({ node, updateAttributes }: NodeViewProps) {
 // ---------- image ----------
 
 export const ImageBlock = Image.extend({
+  addOptions() {
+    // Pasted images can arrive as data: URLs; they're parsed so they can be saved (below), not dropped.
+    return { ...this.parent!(), allowBase64: true };
+  },
   addNodeView() {
     return ReactNodeViewRenderer(ImageView);
   },
@@ -756,6 +760,11 @@ export const ImageBlock = Image.extend({
     return [
       new Plugin({
         key: new PluginKey("imageFiles"),
+        view: (view) => {
+          const seen = new Set<string>();
+          keepInMemoryImages(view, seen);
+          return { update: (v, prev) => void (prev.doc.eq(v.state.doc) || keepInMemoryImages(v, seen)) };
+        },
         props: {
           // Image files dropped (e.g. from Finder) or pasted are copied into `.assets/` and embedded.
           handleDrop: (view, event, _slice, moved) => {
@@ -779,9 +788,57 @@ export const ImageBlock = Image.extend({
   },
 });
 
+/** Image files in a drop or paste. WebKitGTK (Linux) leaves `files` empty for a pasted image but
+ *  lists it among the items. */
 function imageFiles(data: DataTransfer | null) {
-  return Array.from(data?.files ?? []).filter((f) => f.type.startsWith("image/"));
+  const files = Array.from(data?.files ?? []);
+  if (!files.length) {
+    for (const item of Array.from(data?.items ?? [])) {
+      const file = item.kind === "file" ? item.getAsFile() : null;
+      if (file) files.push(file);
+    }
+  }
+  return files.filter((f) => f.type.startsWith("image/"));
 }
+
+const IN_MEMORY = /^(blob:|data:image\/)/;
+
+/**
+ * Images whose source lives only in this window (a `blob:` URL, or a `data:` URL) are saved into
+ * `.assets/` and pointed there, so they're in the page's file and survive a restart. When the
+ * webview pastes an image itself instead of handing over the file (WebKitGTK, and ProseMirror's
+ * fallback when the clipboard can't be read), the image arrives this way.
+ */
+function keepInMemoryImages(view: EditorView, seen: Set<string>) {
+  view.state.doc.descendants((node) => {
+    const src: string = node.type.name === "image" ? (node.attrs.src ?? "") : "";
+    if (!IN_MEMORY.test(src) || seen.has(src)) return;
+    seen.add(src); // tried once: a failure isn't retried on every keystroke
+    void saveImageUrl(src, node.attrs.alt || "image").then((saved) => {
+      if (!saved || view.isDestroyed) return;
+      const tr = view.state.tr;
+      view.state.doc.descendants((n, pos) => {
+        if (n.type.name === "image" && n.attrs.src === src) tr.setNodeMarkup(pos, undefined, { ...n.attrs, src: saved });
+      });
+      // Undo shouldn't bring the in-memory address back.
+      if (tr.docChanged) view.dispatch(tr.setMeta("addToHistory", false));
+    });
+  });
+}
+
+async function saveImageUrl(src: string, name: string): Promise<string | null> {
+  try {
+    const blob = await (await fetch(src)).blob();
+    const ext = blob.type.match(/^image\/(png|jpe?g|gif|webp|svg|avif|bmp)/)?.[1] ?? "png";
+    return await api.saveAsset(`${name}.${ext}`, [...new Uint8Array(await blob.arrayBuffer())]);
+  } catch (e) {
+    console.error("Couldn't save the pasted image", e);
+    return null;
+  }
+}
+
+/** A path on this computer, which the page can't show (and other devices don't have). */
+const LOCAL_PATH = /^(file:\/\/|\/|~\/|[A-Za-z]:[\\/])/;
 
 async function insertImages(view: EditorView, files: File[], pos: number) {
   for (const file of files) {
@@ -804,6 +861,16 @@ async function insertImages(view: EditorView, files: File[], pos: number) {
 
 function ImageView({ node, updateAttributes, deleteNode, selected }: NodeViewProps) {
   const [link, setLink] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const upload = async (file?: File) => {
+    if (!file) return;
+    try {
+      updateAttributes({ src: await api.saveAsset(file.name || "image.png", [...new Uint8Array(await file.arrayBuffer())]), alt: file.name.replace(/\.\w+$/, "") });
+    } catch (e) {
+      setProblem(`Couldn't add the image: ${e}`);
+    }
+  };
   if (!node.attrs.src) {
     return (
       <NodeViewWrapper contentEditable={false} className="my-1">
@@ -814,7 +881,9 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: NodeViewPro
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (link.trim()) updateAttributes({ src: link.trim() });
+              const src = link.trim();
+              if (LOCAL_PATH.test(src)) return setProblem("That's a file on this computer: choose it with Upload instead, so it's copied into the workspace.");
+              if (src) updateAttributes({ src });
             }}
             className="flex gap-2"
           >
@@ -827,7 +896,12 @@ function ImageView({ node, updateAttributes, deleteNode, selected }: NodeViewPro
               className="h-8 min-w-0 flex-1 rounded-md border border-line bg-raised px-2 text-sm text-ink outline-none focus:border-[var(--blue)]"
             />
             <button className="h-8 rounded-md bg-[var(--blue)] px-3 text-sm font-medium text-white">Embed image</button>
+            <button type="button" onClick={() => picker.current?.click()} className="flex h-8 items-center gap-1.5 rounded-md border border-line px-3 text-sm text-ink hover:bg-hover">
+              <Upload size={14} /> Upload
+            </button>
+            <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
           </form>
+          {problem && <p className="mt-2 text-xs text-[var(--c-red-text)]">{problem}</p>}
         </div>
       </NodeViewWrapper>
     );
