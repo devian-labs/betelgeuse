@@ -157,6 +157,29 @@ export function SettingsScreen() {
           <LinkRow icon={<ShieldCheck size={18} />} label="What’s sent" onClick={() => open(LINKS.privacy)} />
         </Group>
 
+        <Group label="Links and embeds" hint="Bookmark cards get the linked page’s title and image from that site; embeds load videos and maps from theirs.">
+          <Line label="Link previews">
+            <Segmented
+              value={s.linkPreviews ? "on" : "off"}
+              options={[
+                { id: "on", label: "On" },
+                { id: "off", label: "Off" },
+              ]}
+              onChange={(v) => updateSettings({ linkPreviews: v === "on" })}
+            />
+          </Line>
+          <Line label="Load embeds">
+            <Segmented
+              value={s.embedsOnClick ? "tap" : "now"}
+              options={[
+                { id: "now", label: "Right away" },
+                { id: "tap", label: "On tap" },
+              ]}
+              onChange={(v) => updateSettings({ embedsOnClick: v === "tap" })}
+            />
+          </Line>
+        </Group>
+
         <Group label="About">
           <div className="flex items-center gap-3 px-4 py-3.5">
             <Logo className="size-9" />

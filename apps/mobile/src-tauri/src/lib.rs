@@ -6,6 +6,7 @@
 mod github;
 mod plugin_host;
 mod sync;
+mod system_bars;
 
 use betelgeuse_core::starter::{self, App};
 use betelgeuse_core::vault;
@@ -242,6 +243,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             set_crash_reports,
+            system_bars::set_system_bars,
             current_vault,
             list_notes,
             read_note,

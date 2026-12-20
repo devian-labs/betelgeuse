@@ -34,7 +34,7 @@ Sync keeps your workspace the same on every computer and phone you use, through 
 
 From then on, Betelgeuse **syncs on its own**: once you've stopped editing for a moment, it pulls what changed elsewhere and pushes your changes, every 5 minutes and whenever you come back to the window. Change how often, or turn it off, with **Sync automatically** in **Settings → Git &amp; sync**. To sync right away, click the sync button at the bottom of the sidebar, or **Sync (pull + push)** in Settings.
 
-Betelgeuse uses the git installed on your computer and its credentials, such as SSH keys, a credential helper or the GitHub CLI.
+Betelgeuse uses the git installed on your computer and its credentials, such as SSH keys, a credential helper or the GitHub CLI. Without Git installed, history, commits and restoring versions still work; only syncing needs it, so install it from [git-scm.com](https://git-scm.com) when you want to sync.
 
 ### On your phone
 

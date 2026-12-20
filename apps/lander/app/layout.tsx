@@ -19,13 +19,14 @@ export const metadata: Metadata = {
   authors: [{ name: ORG.name, url: ORG.url }],
   openGraph: { type: "website", siteName: SITE_NAME, locale: "en_US", description },
   twitter: { card: "summary_large_image", description },
+  // Let search engines show large image previews and full snippets (and AI answers quote at length).
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fffdfb" },
-    { media: "(prefers-color-scheme: dark)", color: "#141110" },
-  ],
+  // The whole site is light, as the apps are by default.
+  themeColor: "#fffdfb",
+  colorScheme: "light",
 };
 
 // Who publishes the site, on every page.

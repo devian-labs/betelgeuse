@@ -357,6 +357,7 @@ dependencies = [
  "betelgeuse-core",
  "foreign-types-shared 0.1.1",
  "git2",
+ "jni 0.21.1",
  "libgit2-sys",
  "objc2",
  "openssl",

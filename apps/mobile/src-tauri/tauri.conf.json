@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "Betelgeuse",
+        "backgroundColor": "#fffdfb",
         "width": 420,
         "height": 860
       }

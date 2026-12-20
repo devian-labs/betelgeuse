@@ -24,13 +24,15 @@ import { Laptop, Phone } from "@/components/Devices";
 import { Features } from "@/components/Features";
 import { Contributors, GitHubProvider, RepoCard, StarButton } from "@/components/GitHub";
 import { Logo } from "@/components/Logo";
-import { NavDownload } from "@/components/NavDownload";
 import { OsIcon } from "@/components/OsIcon";
+import { InPageLinks } from "@/components/InPageLinks";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
 import { RevealObserver } from "@/components/Reveal";
 import { Shot } from "@/components/Shot";
 import { Tabs } from "@/components/Tabs";
 import { getSnapshot } from "@/lib/github";
-import { APP_URL, DEMO_URL, ORG, PLAY_STORE_URL, RELEASES, REPO, SITE_NAME, SITE_URL, jsonLd, pageMetadata } from "@/lib/site";
+import { APP_URL, DEMO_URL, MICROSOFT_STORE_URL, ORG, PLAY_STORE_URL, RELEASES, REPO, SITE_NAME, SITE_URL, jsonLd, pageMetadata } from "@/lib/site";
 
 const description =
   "Free, open-source app for notes, docs and databases. Every page is a Markdown file in git, on your devices or in your own GitHub repository, with AI agents and plugins.";
@@ -110,7 +112,7 @@ export default async function Home() {
         isAccessibleForFree: true,
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
         publisher: { "@id": `${ORG.url}/#organization` },
-        sameAs: [REPO, PLAY_STORE_URL],
+        sameAs: [REPO, PLAY_STORE_URL, MICROSOFT_STORE_URL],
       },
       {
         "@type": "SoftwareSourceCode",
@@ -136,25 +138,8 @@ export default async function Home() {
       <div className="landing">
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structured)} />
         <RevealObserver />
-        <header className="nav">
-          <div className="wrap">
-            <a className="brand" href="#top">
-              <Logo size={24} />
-              Betelgeuse
-            </a>
-            <nav className="nav-links" aria-label="Sections">
-              <a className="optional" href="#features">
-                Features
-              </a>
-              <a className="optional" href="#agents">
-                MCP
-              </a>
-              <a href="/docs/">Docs</a>
-            </nav>
-            <StarButton className="button small" label="Star" />
-            <NavDownload />
-          </div>
-        </header>
+        <InPageLinks />
+        <SiteHeader home />
 
         <main id="top" className="story">
           <StoryThread />
@@ -477,47 +462,7 @@ export default async function Home() {
           </section>
         </main>
 
-        <footer>
-          <div className="wrap footer-grid">
-            <div>
-              <a className="brand" href="#top">
-                <Logo size={22} />
-                Betelgeuse
-              </a>
-              <p>A beautiful workspace that stays yours.</p>
-              <StarButton className="button small" />
-            </div>
-            <nav aria-label="Product">
-              <strong>Product</strong>
-              <a href="#features">Features</a>
-              <a href="/docs/plugins/">Plugins</a>
-              <a href="#agents">AI agents</a>
-              <a href="/docs/">Docs</a>
-              <a href="/docs/developers/plugins/">Build a plugin</a>
-              <a href="#download">Download</a>
-              <a href={APP_URL}>Web app</a>
-            </nav>
-            <nav aria-label="Project">
-              <strong>Project</strong>
-              <a href={REPO}>GitHub</a>
-              <a href={`${REPO}/releases`}>Releases</a>
-              <a href="/stats/">Stats</a>
-              <a href={`${REPO}/blob/main/CONTRIBUTING.md`}>Contributing</a>
-              <a href={`${REPO}/blob/main/SECURITY.md`}>Security</a>
-              <a href="/privacy/">Privacy</a>
-            </nav>
-            <nav aria-label="Community">
-              <strong>Community</strong>
-              <a href={`${REPO}/discussions`}>Discussions</a>
-              <a href={`${REPO}/issues`}>Issues</a>
-              <a href="/sponsor/">Sponsor</a>
-              <a href={`${REPO}/blob/main/LICENSE`}>MIT License</a>
-            </nav>
-          </div>
-          <div className="wrap legal">
-            © 2026 Devian Labs and contributors. Built by <a href={ORG.url}>Devian Labs</a>. Betelgeuse™ is a trademark of Devian Labs.
-          </div>
-        </footer>
+        <SiteFooter home />
       </div>
     </GitHubProvider>
   );
