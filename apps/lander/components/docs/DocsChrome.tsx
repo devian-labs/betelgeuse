@@ -2,7 +2,7 @@
 
 import { Menu, Search, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { DocsSearch } from "./DocsSearch";
 
 type Chrome = { openSearch: () => void; toggleNav: () => void; navOpen: boolean };
@@ -54,9 +54,16 @@ export function DocsChrome({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  // The drawer keeps the page from scrolling underneath it.
+  // While the drawer is open, it's the only thing to use: the page behind it can't be scrolled, tabbed into or read
+  // out, and focus moves into the drawer, then back to the menu button when it closes.
+  const wasOpen = useRef(false);
   useEffect(() => {
     document.documentElement.style.overflow = navOpen ? "hidden" : "";
+    const page = document.querySelector<HTMLElement>(".docs > .docs-body");
+    if (page) page.inert = navOpen;
+    if (navOpen) (document.querySelector<HTMLElement>(".docs-nav a[aria-current='page']") ?? document.querySelector<HTMLElement>(".docs-nav a"))?.focus();
+    else if (wasOpen.current) document.querySelector<HTMLElement>(".docs-menu-button")?.focus();
+    wasOpen.current = navOpen;
   }, [navOpen]);
 
   // A copy button on each code block (again on each page).
