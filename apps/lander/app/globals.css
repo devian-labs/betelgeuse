@@ -4993,7 +4993,8 @@ a.oss-card:hover {
 }
 
 /* Footer */
-.blog-rss {
+/* The footer's RSS link: its icon beside the words. */
+.footer-rss {
   display: inline-flex;
   align-items: center;
   gap: 5px;
