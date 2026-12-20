@@ -25,6 +25,10 @@ export type Settings = {
   telemetry: boolean;
   /** The one-time note saying so has been shown. */
   telemetryNoticeSeen: boolean;
+  /** Bookmark cards fetch the linked page's title, description and image (from this device). */
+  linkPreviews: boolean;
+  /** Embeds (videos, maps…) load only after a click, so third-party sites aren't contacted until then. */
+  embedsOnClick: boolean;
 };
 
 export const ACCENTS: { id: string; label: string; color: string }[] = [
@@ -42,7 +46,7 @@ export const PALETTES: { id: Palette; label: string; hint: string; swatch: [stri
   { id: "midnight", label: "Midnight", hint: "Cool blue slate", swatch: ["#13161d", "#191d26", "#5b7cfa"] },
 ];
 
-const DEFAULTS: Settings = { mode: "light", palette: "betelgeuse", accent: "ember", textSize: "default", autocommit: 8, autosync: 300, sidebarAiBadges: false, recentRows: 5, unsplashKey: "", telemetry: true, telemetryNoticeSeen: false };
+const DEFAULTS: Settings = { mode: "light", palette: "betelgeuse", accent: "ember", textSize: "default", autocommit: 8, autosync: 300, sidebarAiBadges: false, recentRows: 5, unsplashKey: "", telemetry: true, telemetryNoticeSeen: false, linkPreviews: true, embedsOnClick: false };
 const KEY = "betelgeuse-settings";
 
 function load(): Settings {

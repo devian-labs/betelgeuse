@@ -64,6 +64,13 @@ export function makeCommands(ws: Workspace, plugins: PluginStore, store: KV) {
       const bytes = await ws.readBytes(vault.resolve(path));
       return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     },
+    // A bookmark card's page head, through this app's server: a browser can't read other sites.
+    page_head: async ({ url }) => {
+      const res = await fetch(`/api/auth/preview?url=${encodeURIComponent(String(url))}`, { method: "POST", cache: "no-store" });
+      const body = (await res.json().catch(() => ({}))) as { url?: string; html?: string; embeddable?: boolean; error?: string };
+      if (!res.ok) throw new Error(body.error ?? `No preview (${res.status})`);
+      return { url: body.url ?? String(url), html: body.html ?? "", embeddable: body.embeddable ?? false };
+    },
     // Links to a page are rewritten across the workspace, so these wait until every page is here.
     rename_note: async ({ path, title }) => {
       await ws.loadRest();

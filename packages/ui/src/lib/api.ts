@@ -38,6 +38,8 @@ export const api = {
   duplicateNote: (path: string) => invoke<string>("duplicate_note", { path }),
   saveAsset: (name: string, bytes: number[]) => invoke<string>("save_asset", { name, bytes }),
   readAsset: (path: string) => invoke<ArrayBuffer>("read_asset", { path }),
+  /** A web page's `<head>` (and whether it may be framed), for a bookmark card: lib/linkPreview.ts. */
+  pageHead: (url: string) => invoke<{ url: string; html: string; embeddable: boolean }>("page_head", { url }),
   renameNote: (path: string, title: string) => invoke<string>("rename_note", { path, title }),
   /** Moves a page (and sub-pages) into folder `dest` (a page's sub-pages, or "" for the top level); returns its new path. */
   moveNote: (path: string, dest: string) => invoke<string>("move_note", { path, dest }),

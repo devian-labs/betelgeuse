@@ -6,6 +6,8 @@ pub mod git;
 #[cfg(feature = "libgit2")]
 pub mod git_lib;
 pub mod local_only;
+#[cfg(feature = "link-preview")]
+pub mod page_head;
 pub mod process;
 pub mod starter;
 #[cfg(feature = "telemetry")]

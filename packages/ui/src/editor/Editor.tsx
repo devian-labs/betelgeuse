@@ -21,6 +21,7 @@ import {
   ArrowUp,
   ArrowUpRight,
   Bold,
+  Bookmark,
   ChevronDown,
   ChevronRight,
   Code,
@@ -41,6 +42,7 @@ import {
   List,
   ListOrdered,
   ListTodo,
+  MonitorPlay,
   Palette,
   Plus,
   Quote,
@@ -58,6 +60,9 @@ import { MenuDivider, MenuItem, MenuSection, Popover } from "../components/Popov
 import { COLORS, bgColor, colorLabel, textColor } from "../lib/colors";
 import { wantsNewTab } from "../lib/nav";
 import { Callout, CodeBlock, ColorMark, Column, ColumnList, DatabaseEmbed, ImageBlock, Toggle, WidthTable } from "./blocks";
+import { LINK_PASTED, LinkBlock, loneLink, setLinkView, type LinkPasted, type LinkView } from "./LinkBlock";
+import { embedFor } from "../lib/linkPreview";
+import { open as openUrl } from "../lib/links";
 import { normalizeMarkdown } from "./markdown";
 import { LINK_DATABASE, MentionSuggestion, NEW_SUBPAGE, PageLinkSuggestion, SlashCommand, type PageActions, type PageLinkOptions } from "./suggestions";
 import { WikiLink } from "./WikiLink";
@@ -140,6 +145,7 @@ export function contentExtensions() {
     ColumnList,
     Column,
     DatabaseEmbed,
+    LinkBlock,
     Markdown.configure({ indentation: { style: "space", size: 2 } }),
     WikiLink,
   ];
@@ -197,7 +203,87 @@ export function Editor({ initial, onChange, onOpenLink, getNotes, createPage, pa
       <EditorContent editor={editor} />
       <SubpagePrompt editor={editor} page={page} />
       <DatabasePicker editor={editor} getNotes={getNotes} />
+      <PasteLinkMenu editor={editor} />
     </>
+  );
+}
+
+// ---------- a link pasted on an empty line ----------
+
+const PASTE_VIEWS: { id: LinkView; label: string; hint: string; icon: ReactNode }[] = [
+  { id: "link", label: "Link", hint: "Keep it as text", icon: <Link2 size={15} /> },
+  { id: "bookmark", label: "Bookmark", hint: "A card with the page's title and image", icon: <Bookmark size={15} /> },
+  { id: "embed", label: "Embed", hint: "Show it in the page", icon: <MonitorPlay size={15} /> },
+];
+
+/**
+ * Offers Link, Bookmark or Embed under a link just pasted on an empty line (LinkBlock's paste
+ * handler). Link is what's there already: typing on, clicking away or Escape keeps it.
+ */
+function PasteLinkMenu({ editor }: { editor: TiptapEditor }) {
+  const [at, setAt] = useState<(LinkPasted & { rect: DOMRect }) | null>(null);
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    const dom = editor.view.dom;
+    const pasted = (e: Event) => {
+      const detail = (e as CustomEvent<LinkPasted>).detail;
+      const c = editor.view.coordsAtPos(editor.state.selection.from);
+      setActive(0);
+      setAt({ ...detail, rect: new DOMRect(c.left, c.top, 0, c.bottom - c.top) });
+    };
+    dom.addEventListener(LINK_PASTED, pasted);
+    return () => dom.removeEventListener(LINK_PASTED, pasted);
+  }, [editor]);
+  // Any change to the document but our own (typing on, undo) leaves the link as it is.
+  useEffect(() => {
+    if (!at) return;
+    const off = () => setAt(null);
+    editor.on("update", off);
+    return () => void editor.off("update", off);
+  }, [editor, at]);
+  const choose = (view: LinkView) => {
+    if (!at) return;
+    setAt(null);
+    const node = editor.state.doc.nodeAt(at.pos);
+    if (view !== "link" && node && loneLink(node)?.url === at.url) {
+      setLinkView(editor, at.pos, view);
+      // The cursor goes on below the new block, as after the pasted text.
+      const after = at.pos + (editor.state.doc.nodeAt(at.pos)?.nodeSize ?? 0);
+      if (!editor.state.doc.nodeAt(after)) editor.chain().insertContentAt(after, { type: "paragraph" }).run();
+      editor.chain().focus().setTextSelection(after + 1).run();
+    } else editor.commands.focus();
+  };
+  useEffect(() => {
+    if (!at) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        setActive((a) => (a + (e.key === "ArrowDown" ? 1 : PASTE_VIEWS.length - 1)) % PASTE_VIEWS.length);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        choose(PASTE_VIEWS[active].id);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setAt(null);
+      }
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  });
+  if (!at) return null;
+  const player = embedFor(at.url)?.provider;
+  return (
+    <Popover anchor={at.rect} onClose={() => setAt(null)} className="w-72 p-1">
+      <MenuSection label="Paste as" />
+      {PASTE_VIEWS.map((v, i) => (
+        <div key={v.id} onMouseEnter={() => setActive(i)} className={i === active ? "rounded-md bg-hover" : undefined}>
+          <MenuItem icon={v.icon} label={v.label} hint={v.id === "embed" && player ? player : v.hint} onClick={() => choose(v.id)} />
+        </div>
+      ))}
+    </Popover>
   );
 }
 
@@ -501,6 +587,7 @@ function resetWidths(editor: TiptapEditor) {
 }
 
 const NODE_LABELS: Record<string, string> = {
+  linkBlock: "Link",
   paragraph: "Text",
   bulletList: "Bulleted list",
   orderedList: "Numbered list",
@@ -531,6 +618,8 @@ export function BlockMenu({ editor, el, node, pos, link, onOpenLink, onClose }: 
   const q = query.toLowerCase();
   const show = (label: string) => label.toLowerCase().includes(q);
   const label = node.type.name === "heading" ? `Heading ${node.attrs.level}` : NODE_LABELS[node.type.name] ?? node.type.name;
+  const lone = loneLink(node);
+  const webLink = node.type.name === "linkBlock" ? { url: node.attrs.url as string, view: node.attrs.view as LinkView } : lone ? { url: lone.url, view: "link" as LinkView } : null;
 
   return (
     <Popover anchor={el} onClose={onClose} className="w-64 p-1">
@@ -541,6 +630,23 @@ export function BlockMenu({ editor, el, node, pos, link, onOpenLink, onClose }: 
         placeholder="Search actions…"
         className="mb-1 h-7 w-full rounded-md border border-line bg-side px-2 text-sm text-ink outline-none focus:border-[var(--blue)]"
       />
+      {webLink && (
+        <>
+          <MenuSection label="Web link" />
+          {(["link", "bookmark", "embed"] as const)
+            .filter((v) => v !== webLink.view && show(`Show as ${v}`))
+            .map((v) => (
+              <MenuItem
+                key={v}
+                icon={v === "link" ? <Link2 size={15} /> : v === "bookmark" ? <Bookmark size={15} /> : <MonitorPlay size={15} />}
+                label={`Show as ${v}`}
+                onClick={() => finish(() => setLinkView(editor, pos, v))}
+              />
+            ))}
+          {show("Open link") && <MenuItem icon={<ExternalLink size={15} />} label="Open link" onClick={() => finish(() => void openUrl(webLink.url))} />}
+          <MenuDivider />
+        </>
+      )}
       {link && (
         <>
           <MenuSection label="Page link" />

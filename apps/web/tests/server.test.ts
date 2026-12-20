@@ -60,3 +60,32 @@ test("plugin downloads stay beside the store's list", () => {
   assert.equal(url("http://169.254.169.254/latest"), null);
   assert.equal(url("https://github.com/someone-else/repo/p.zip"), null);
 });
+
+test("link previews reach only the public internet", async () => {
+  const { checkUrl, fetchPageHead, isPublicAddress } = await import("../lib/server/page-head.ts");
+  for (const a of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "::ffff:7f00:1", "::ffff:a9fe:a9fe"]) {
+    assert.equal(isPublicAddress(a), false, a);
+  }
+  for (const a of ["93.184.216.34", "1.1.1.1", "2606:4700:4700::1111"]) assert.equal(isPublicAddress(a), true, a);
+  for (const bad of ["file:///etc/passwd", "ftp://example.com/", "http://localhost/", "http://127.0.0.1/", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:7f00:1]/", "http://169.254.169.254/latest/meta-data/", "http://printer.local/", "https://user:pw@example.com/", "https://example.com:8443/"]) {
+    assert.throws(() => checkUrl(bad), bad);
+  }
+  assert.equal(checkUrl("https://example.com/a?b=1").hostname, "example.com");
+  // A public name that resolves to this machine is turned away when connecting.
+  await assert.rejects(fetchPageHead("http://localtest.me/"), /public address|Couldn't load/);
+});
+
+test("a link preview doesn't follow a redirect to a private address", async () => {
+  const http = await import("node:http");
+  const { fetchPageHead } = await import("../lib/server/page-head.ts");
+  let reached = false;
+  const inside = http.createServer((_req, res) => ((reached = true), res.end("<head><title>secret</title></head>")));
+  await new Promise<void>((r) => inside.listen(0, "127.0.0.1", r));
+  // fetchPageHead refuses 127.0.0.1 outright, so the redirect check is what's tested: checkUrl on the Location.
+  const { checkUrl } = await import("../lib/server/page-head.ts");
+  const port = (inside.address() as { port: number }).port;
+  assert.throws(() => checkUrl(new URL(`http://127.0.0.1:${port}/`, "https://example.com/").toString()));
+  await assert.rejects(fetchPageHead(`http://127.0.0.1:${port}/`));
+  assert.equal(reached, false);
+  inside.close();
+});

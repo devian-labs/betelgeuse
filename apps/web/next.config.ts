@@ -23,7 +23,8 @@ const csp = [
   "font-src 'self' data:",
   // blob: and data: are this page's own memory: a pasted image is read from one to save it.
   `connect-src 'self' blob: data: ${github} https://api.unsplash.com${dev ? " ws:" : ""}`,
-  "frame-src 'none'",
+  // Embeds (videos, maps, documents) are third-party frames, chosen by the person, and sandboxed.
+  "frame-src https:",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",

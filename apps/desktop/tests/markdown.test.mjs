@@ -252,3 +252,36 @@ test("malformed frontmatter values read as their text and are repaired when patc
   assert.deepEqual(readFrontmatter(dash), { order: 3, Objectives: "- Recursion & Backtracking", tags: ["a", "b"] });
   assert.deepEqual(readFrontmatter(patchFrontmatter(dash, {})), readFrontmatter(dash));
 });
+
+// ---------- links as bookmarks and embeds (issue #69) ----------
+
+function docOf(md) {
+  const extensions = contentExtensions().map((e) => (e.config.addNodeView ? e.extend({ addNodeView: undefined }) : e));
+  const editor = new Editor({ extensions, content: md, contentType: "markdown" });
+  const json = editor.getJSON();
+  editor.destroy();
+  return json;
+}
+
+test("bookmarks and embeds keep their Markdown", () => {
+  same('[Rust 1.80 is out](https://blog.rust-lang.org/2024/07/25/Rust-1.80.0.html "bookmark")');
+  same('![Never gonna give you up](https://www.youtube.com/watch?v=dQw4w9WgXcQ "embed")');
+  // An Obsidian-style embed of a player stays as it was written.
+  same("![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)");
+  same('[Title with \\[brackets\\]](https://example.com/a "bookmark")');
+  same('[Spaces](<https://example.com/a b> "bookmark")');
+  same('Before\n\n[A](https://example.com "bookmark")\n\n![B](https://vimeo.com/76979871 "embed")\n\nAfter');
+});
+
+test("only marked links become bookmarks; other links and images are unchanged", () => {
+  const blocks = (md) => docOf(md).content.map((n) => n.type);
+  assert.deepEqual(blocks("[Just a link](https://example.com)"), ["paragraph"], "a lone link stays a link");
+  assert.deepEqual(blocks("https://example.com"), ["paragraph"]);
+  assert.deepEqual(blocks("![A photo](https://example.com/cat.png)"), ["image"], "an image stays an image");
+  assert.deepEqual(blocks('[A](https://example.com "bookmark")'), ["linkBlock"]);
+  assert.deepEqual(blocks('![A](https://example.com/page "embed")'), ["linkBlock"]);
+  same("[Just a link](https://example.com)");
+  same("![A photo](https://example.com/cat.png)");
+  const [node] = docOf('![Clip](https://youtu.be/dQw4w9WgXcQ "embed")').content;
+  assert.deepEqual({ ...node.attrs }, { url: "https://youtu.be/dQw4w9WgXcQ", title: "Clip", view: "embed", plain: false });
+});
