@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_window_state::{StateFlags, WindowExt};
 
 /// Changes are committed once the vault has been quiet for this long.
 const AUTOCOMMIT_IDLE: Duration = Duration::from_secs(8);
@@ -678,10 +679,18 @@ fn set_crash_reports(enabled: bool, distinct_id: Option<String>) -> Result<(), S
     betelgeuse_core::telemetry::set_enabled(enabled, distinct_id)
 }
 
+/// What's remembered of the window between launches: size, position, maximized and full screen.
+/// Not whether it was visible: it always opens.
+const WINDOW_STATE: StateFlags = StateFlags::all().difference(StateFlags::VISIBLE);
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let state: AppState = Arc::default();
     let builder = tauri::Builder::default()
+        // Saved when the app quits. The window starts hidden (tauri.conf.json) and is shown in
+        // `setup` once it has its saved size and place, so it doesn't open small and then jump. A
+        // place on a screen that's no longer there falls back to the default.
+        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(WINDOW_STATE).skip_initial_state("main").build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init());
@@ -691,6 +700,11 @@ pub fn run() {
     builder
         .manage(state.clone())
         .setup(move |app| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.restore_state(WINDOW_STATE);
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
             if let Ok(config) = app.path().app_config_dir() {
                 // POSTHOG_KEY is set in release builds (CI secrets); without it this does nothing.
                 betelgeuse_core::telemetry::init(option_env!("POSTHOG_KEY"), option_env!("POSTHOG_HOST"), env!("CARGO_PKG_VERSION"), config.join("crash-reports-off"));
