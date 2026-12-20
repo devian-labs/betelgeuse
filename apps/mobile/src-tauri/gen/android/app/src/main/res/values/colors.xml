@@ -7,4 +7,7 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- The app's light background and its orange ("Ember") accent. -->
+    <color name="app_background">#FFFFFDFB</color>
+    <color name="ember">#FFE2582B</color>
 </resources>

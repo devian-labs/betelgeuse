@@ -1,6 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Theme.betelgeuse_mobile" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+    <!-- Base application theme: light, like the app's default theme, whatever the phone's dark mode (the
+         launch screen and status bar icons follow it). -->
+    <style name="Theme.betelgeuse_mobile" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="colorPrimary">@color/ember</item>
     </style>
 </resources>
