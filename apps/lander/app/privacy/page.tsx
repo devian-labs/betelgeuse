@@ -20,10 +20,10 @@ const breadcrumbs = {
 /** What the website and the app process. Keep it in step with the code: no claim here may outrun it. */
 export default function Privacy() {
   return (
-    <PlainPage title="Privacy">
+    <PlainPage title="Privacy" href="/privacy/">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbs)} />
       <h1>Privacy</h1>
-      <p className="doc-meta">Last updated November 8, 2026</p>
+      <p className="doc-meta">Last updated December 21, 2026</p>
 
       <p>
         <strong>In short:</strong> your pages, their names and your repositories never reach us. The apps send anonymous counts (such as &ldquo;the app
@@ -75,6 +75,15 @@ export default function Privacy() {
           so the imported pages are fully local.
         </li>
         <li>
+          <strong>Link previews</strong>: a bookmark card gets the linked page&apos;s title, description and image from that site (for YouTube, Vimeo,
+          Spotify and a few others, from the site&apos;s own preview address), when you make the card or open a page with one. The result is kept on
+          your device for a week. Turn it off under <em>Settings → Privacy</em>, and cards fetch only when you ask.
+        </li>
+        <li>
+          <strong>Embeds</strong> (videos, maps, documents) load from their sites when shown. <em>Settings → Privacy</em> can make them wait for a
+          click.
+        </li>
+        <li>
           <strong>Links</strong> you open go to your browser.
         </li>
       </ul>
@@ -92,8 +101,8 @@ export default function Privacy() {
         our servers.
       </p>
       <p>
-        A small service runs alongside the app, for GitHub sign-in, passing along the public plugin store, and forwarding the usage counts and error
-        reports. Your pages never pass through it, and we keep no database.
+        A small service runs alongside the app, for GitHub sign-in, passing along the public plugin store, fetching link previews, and forwarding the
+        usage counts and error reports. Your pages never pass through it, and we keep no database.
       </p>
       <ul>
         <li>
@@ -112,7 +121,12 @@ export default function Privacy() {
           <strong>Hosting:</strong> it runs on <a href="https://vercel.com/legal/privacy-policy">Vercel</a>, which processes the usual request data.
         </li>
         <li>
-          <strong>Images and cover photos:</strong> images your pages embed load from where they are hosted. Searching for a cover photo asks Unsplash, using the
+          <strong>Link previews:</strong> a browser can&apos;t read other sites, so for a bookmark card our server fetches the linked page&apos;s title,
+          description and image (or the site&apos;s own preview) and passes them back. It sees the link&apos;s address, keeps nothing, and reaches only
+          public websites. The same <em>Settings → Privacy</em> switches as the other apps apply.
+        </li>
+        <li>
+          <strong>Images, embeds and cover photos:</strong> images and embeds (videos, maps, documents) in your pages load from where they are hosted. Searching for a cover photo asks Unsplash, using the
           words you type.
         </li>
       </ul>

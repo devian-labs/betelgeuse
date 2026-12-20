@@ -26,7 +26,7 @@ export default async function StatsPage() {
   // Ten minutes, so a build never shows numbers from an old build's cache (lib/github.ts says why).
   const initial = await fetchStats({ headers, next: { revalidate: 600 } });
   return (
-    <PlainPage title="Stats" wide>
+    <PlainPage title="Stats" href="/stats/" wide>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbs)} />
       <h1>Betelgeuse in numbers</h1>
       <p className="stats-intro">Built in the open, counted in the open. Live from GitHub, release by release.</p>

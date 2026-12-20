@@ -2,8 +2,8 @@
  * The documentation site (/docs): Markdown files rendered at build time.
  *
  * Two sources, one site:
- * - "Using Betelgeuse" is the app's own Welcome guide (apps/desktop/src-tauri/seed), so the docs and
- *   the guide every new workspace starts with can never disagree. Its Betelgeuse-flavoured Markdown
+ * - The guide to the app (Writing, Organizing, Sync & your files, AI agents) is written in the app's own
+ *   Markdown (apps/desktop/src-tauri/seed), so the editor's round-trip tests keep it honest. That Markdown
  *   (`[[links]]`, `> [!color] 💡` callouts, column layouts) is translated for the web here.
  * - Everything else (plugins, building plugins) is in docs/content/.
  *
@@ -13,59 +13,75 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Marked } from "marked";
+import { SITE_URL } from "./site";
 
 const ROOT = path.resolve(process.cwd(), "../..");
 const GUIDE = path.join(ROOT, "apps/desktop/src-tauri/seed");
 const CONTENT = path.join(ROOT, "docs/content");
 
-type Entry = { slug: string; file: string; title?: string };
-export type Section = { title: string; pages: Entry[] };
+/** A page: where it's served, its file, its title (else the frontmatter's), and its short label and icon in the sidebar. */
+type Entry = { slug: string; file: string; title?: string; label?: string; icon: string };
+/** A group in the sidebar. Groups start folded, except `open` ones and the one holding the page being read. */
+export type Section = { title: string; open?: boolean; pages: Entry[] };
 
-const guide = (slug: string, name: string, title?: string): Entry => ({ slug: `guide/${slug}`, file: path.join(GUIDE, "Welcome", `${name}.md`), title: title ?? name });
-const content = (slug: string): Entry => ({ slug, file: path.join(CONTENT, `${slug}.md`) });
+const guide = (slug: string, name: string, icon: string, label?: string): Entry => ({ slug: `guide/${slug}`, file: path.join(GUIDE, "Welcome", `${name}.md`), title: name, label, icon });
+const content = (slug: string, icon: string, label?: string): Entry => ({ slug, file: path.join(CONTENT, `${slug}.md`), label, icon });
 
 export const NAV: Section[] = [
   {
     title: "Get started",
-    pages: [{ slug: "", file: path.join(CONTENT, "index.md") }, content("install"), { slug: "guide", file: path.join(GUIDE, "Welcome.md"), title: "The Welcome guide" }],
-  },
-  {
-    title: "Move to Betelgeuse",
-    pages: [content("migrate/notion"), content("migrate/obsidian")],
-  },
-  {
-    title: "Using Betelgeuse",
+    open: true,
     pages: [
-      guide("writing-and-blocks", "Writing and blocks"),
-      guide("formatting-and-colours", "Formatting and colours"),
-      guide("links-and-backlinks", "Links and backlinks"),
-      guide("pages-and-sub-pages", "Pages and sub-pages"),
-      guide("getting-around", "Getting around"),
-      guide("databases", "Databases"),
-      guide("history-and-sync", "History and sync"),
-      guide("trash", "Trash"),
-      guide("import", "Import"),
-      guide("appearance", "Appearance"),
-      guide("keyboard-shortcuts", "Keyboard shortcuts"),
-      guide("your-files-on-disk", "Your files on disk"),
+      { slug: "", file: path.join(CONTENT, "index.md"), title: "Welcome", icon: "Sparkles" },
+      content("install", "Download", "Install"),
+      content("migrate/notion", "ArrowRightLeft", "From Notion"),
+      content("migrate/obsidian", "FolderInput", "From Obsidian"),
+    ],
+  },
+  {
+    title: "Writing",
+    open: true,
+    pages: [
+      guide("writing-and-blocks", "Writing and blocks", "Blocks", "Blocks"),
+      guide("formatting-and-colours", "Formatting and colours", "Palette", "Formatting"),
+      guide("links-and-backlinks", "Links and backlinks", "Link2", "Links"),
+      guide("pages-and-sub-pages", "Pages and sub-pages", "FileText", "Pages"),
+    ],
+  },
+  {
+    title: "Organizing",
+    pages: [
+      guide("getting-around", "Getting around", "Compass"),
+      guide("databases", "Databases", "Database"),
+      guide("trash", "Trash", "Trash2"),
+      guide("appearance", "Appearance", "SunMoon"),
+      guide("keyboard-shortcuts", "Keyboard shortcuts", "Keyboard", "Shortcuts"),
+    ],
+  },
+  {
+    title: "Sync & your files",
+    pages: [
+      guide("history-and-sync", "History and sync", "GitBranch"),
+      guide("your-files-on-disk", "Your files on disk", "HardDrive", "Files on disk"),
+      guide("import", "Import", "Import"),
     ],
   },
   {
     title: "AI agents",
-    pages: [guide("connect-your-ai-agents", "Connect your AI agents"), guide("what-ai-agents-can-see", "What AI agents can see")],
+    pages: [guide("connect-your-ai-agents", "Connect your AI agents", "Bot", "Connect agents"), guide("what-ai-agents-can-see", "What AI agents can see", "EyeOff", "What agents see")],
   },
   {
     title: "Plugins",
-    pages: [content("plugins"), content("plugins/finance"), content("plugins/media-library")],
+    pages: [content("plugins", "Puzzle", "Overview"), content("plugins/finance", "Wallet"), content("plugins/media-library", "Images")],
   },
   {
     title: "Build a plugin",
     pages: [
-      content("developers/plugins"),
-      content("developers/plugins/manifest"),
-      content("developers/plugins/api"),
-      content("developers/plugins/ui"),
-      content("developers/plugins/publishing"),
+      content("developers/plugins", "Hammer", "Get started"),
+      content("developers/plugins/manifest", "FileJson", "Manifest"),
+      content("developers/plugins/api", "Braces", "API reference"),
+      content("developers/plugins/ui", "Paintbrush", "UI and styling"),
+      content("developers/plugins/publishing", "Send", "Publishing"),
     ],
   },
 ];
@@ -104,7 +120,18 @@ function summarize(body: string) {
   return cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:]$/, "") + "…";
 }
 
-export type Doc = { slug: string; title: string; description: string; html: string; headings: { id: string; text: string; level: number }[]; section: string };
+export type Doc = {
+  slug: string;
+  title: string;
+  description: string;
+  html: string;
+  headings: { id: string; text: string; level: number }[];
+  section: string;
+  /** The page as plain, portable Markdown with absolute links: what "Copy page" puts on the clipboard, for an AI agent. */
+  markdown: string;
+  /** Minutes to read, at 220 words a minute. */
+  minutes: number;
+};
 
 const split = (text: string) => {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
@@ -164,6 +191,30 @@ function translate(source: string) {
   );
 }
 
+/**
+ * Betelgeuse Markdown → Markdown any tool reads: wiki links and docs links become absolute URLs, callouts become
+ * quotes, the app's column layout and table widths go, and an embedded database becomes a note.
+ */
+function portable(source: string) {
+  const code: string[] = [];
+  const body = source.replace(/```[\s\S]*?```|`[^`\n]*`/g, (m) => `\u0000${code.push(m) - 1}\u0000`);
+  return body
+    .replace(/^!\[\[([^\]|]+)\]\][ \t]*$/gm, (_, target: string) => `*(In the app, the ${target.split("/").pop()} database is shown here, live.)*`)
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target: string, label?: string) => {
+      const text = label ?? target.split("/").pop()!;
+      const url = wikiTarget(target);
+      return url ? `[${text}](${SITE_URL}${url})` : text;
+    })
+    .replace(/^> \[!([a-z]+)\][ \t]*(.*)\n/gm, (_, _c: string, icon: string) => (icon ? `> ${icon} ` : "> "))
+    .replace(/^<\/?div[^>]*>[ \t]*\n?/gm, "")
+    .replace(/<!-- (table widths:[^>]*|shortcuts) -->\n?/g, "")
+    .replace(/\]\((\/docs\/[^)\s]*)\)/g, (_, link: string) => `](${SITE_URL}${link})`)
+    .replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\u0000(\d+)\u0000/g, (_, i: string) => code[Number(i)])
+    .trim();
+}
+
 export function loadDoc(slug: string): Doc | null {
   const entry = ALL.find((e) => e.slug === slug);
   if (!entry) return null;
@@ -190,7 +241,9 @@ export function loadDoc(slug: string): Doc | null {
   const html = md.parse(translate(body)) as string;
   const description = meta.description ?? summarize(body);
   const section = NAV.find((s) => s.pages.includes(entry))!.title;
-  return { slug, title, description, html, headings, section };
+  const markdown = `# ${title}\n\nFrom the Betelgeuse docs: ${SITE_URL}${href(slug)}\n\n${portable(body)}\n`;
+  const minutes = Math.max(1, Math.round(body.split(/\s+/).filter(Boolean).length / 220));
+  return { slug, title, description, html, headings, section, markdown, minutes };
 }
 
 /** The pages before and after, for the footer. */
@@ -203,13 +256,37 @@ export function neighbours(slug: string) {
   };
 }
 
-/** Titles for the navigation. */
-export function navTitles() {
-  return NAV.map((s) => ({ title: s.title, pages: s.pages.map((e) => ({ slug: e.slug, title: loadDoc(e.slug)?.title ?? e.slug })) }));
+export type NavSection = { title: string; collapsed: boolean; pages: { slug: string; href: string; label: string; icon: string }[] };
+
+/** The sidebar: each group, and each page's short label and icon. */
+export function navTitles(): NavSection[] {
+  return NAV.map((s) => ({
+    title: s.title,
+    collapsed: !s.open,
+    pages: s.pages.map((e) => ({ slug: e.slug, href: href(e.slug), label: e.label ?? loadDoc(e.slug)?.title ?? e.slug, icon: e.icon })),
+  }));
 }
 
 /** Where to edit a page on GitHub. */
 export function sourcePath(slug: string) {
   const e = ALL.find((x) => x.slug === slug);
   return e ? path.relative(ROOT, e.file) : null;
+}
+
+/**
+ * What the docs search looks through, served as /docs/search.json: every page's title and section, and its text cut
+ * at its headings, so a match deep in a page leads to the part it's in.
+ */
+export function searchIndex() {
+  const plain = (html: string) => decodeEntities(html.replace(/<pre[\s\S]*?<\/pre>/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  return ALL.map((e) => {
+    const doc = loadDoc(e.slug)!;
+    // Split the page at its h2/h3 headings: the text before the first one belongs to the page itself.
+    const parts = doc.html.split(/(?=<h[23] id=")/);
+    const sections = parts.map((part) => {
+      const m = /^<h[23] id="([^"]+)">([\s\S]*?)<\/h[23]>/.exec(part);
+      return { id: m?.[1] ?? "", heading: m ? plain(m[2]) : "", text: plain(m ? part.slice(m[0].length) : part) };
+    });
+    return { slug: doc.slug, url: href(doc.slug), title: doc.title, section: doc.section, sections };
+  });
 }

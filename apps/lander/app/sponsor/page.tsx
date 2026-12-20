@@ -43,7 +43,7 @@ export default async function Sponsor() {
   const total = COSTS.reduce((a, c) => a + c.usd, 0);
 
   return (
-    <PlainPage title="Support" wide>
+    <PlainPage title="Support" href="/sponsor/" wide>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbs)} />
 
       <section className="sp-hero">

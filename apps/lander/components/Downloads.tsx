@@ -2,7 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { APP_URL, PLAY_STORE_URL, REPO, SPONSOR } from "@/lib/site";
+import { APP_URL, MICROSOFT_STORE_URL, PLAY_STORE_URL, REPO, SPONSOR } from "@/lib/site";
 import type { Asset } from "@/lib/github";
 import { useDownloads, useRelease } from "./GitHub";
 import { OsIcon } from "./OsIcon";
@@ -40,19 +40,25 @@ const platforms: {
   {
     os: "Windows",
     detail: "Windows 10 and 11",
-    main: { label: "Installer (.exe)", match: /setup\.exe$/ },
-    others: [{ label: ".msi", match: /\.msi$/ }],
+    main: { label: "Microsoft Store", url: MICROSOFT_STORE_URL },
+    others: [
+      { label: ".exe", match: /setup\.exe$/ },
+      { label: ".msi", match: /\.msi$/ },
+    ],
     note: (
       <>
-        First launch: <em>More info → Run anyway</em>.
+        Updates arrive through the Store. The installers ask once: <em>More info → Run anyway</em>.
       </>
     ),
   },
   {
     os: "Linux",
-    detail: "AppImage and .deb",
+    detail: "AppImage, .deb and .rpm",
     main: { label: ".AppImage", match: /amd64\.AppImage$/ },
-    others: [{ label: ".deb", match: /amd64\.deb$/ }],
+    others: [
+      { label: ".deb", match: /amd64\.deb$/ },
+      { label: ".rpm", match: /x86_64\.rpm$/ },
+    ],
     note: "Make the AppImage executable, then open it.",
   },
   {
@@ -180,8 +186,8 @@ export function Downloads() {
         })}
       </div>
       <p className="unsigned">
-        macOS and Windows builds aren&apos;t code-signed yet, which is why the first launch asks you to confirm. Building from
-        source avoids it. <a href={`${REPO}/releases`}>All releases</a>
+        The macOS builds and the Windows installers aren&apos;t code-signed yet, which is why the first launch asks you to confirm. The
+        Microsoft Store and Google Play versions don&apos;t ask, and neither does building from source. <a href={`${REPO}/releases`}>All releases</a>
       </p>
     </div>
   );

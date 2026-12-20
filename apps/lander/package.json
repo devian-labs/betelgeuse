@@ -10,7 +10,8 @@
     "start": "npx serve out",
     "typecheck": "tsc --noEmit",
     "screenshots": "node scripts/screenshots.mjs",
-    "walkthrough": "node scripts/walkthrough.mjs"
+    "walkthrough": "node scripts/walkthrough.mjs",
+    "blog:cover": "node scripts/blog-cover.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.66.0",
