@@ -2,13 +2,13 @@
 icon: 🧱
 tags: [guide, editor]
 ---
-Everything on a page is a block: a paragraph, a heading, a list, a table. You can add, convert, colour, move and nest blocks, and every one is saved as readable Markdown.
+Everything on a page is a block: a paragraph, a heading, a list, a table. Add them, move them, nest them, colour them. Each one is saved as Markdown you could read in Notepad.
 
 ## Adding blocks
 
-- Type `/` to open the block menu. Keep typing to filter it, for example `/todo` or `/col`. The menu is grouped into Basic blocks, Inline, Database, Media, Layout and Colors.
-- Hover a block and click `+` to add a new block below it.
-- Or type Markdown at the start of a line:
+- **Type `/`** and pick from the menu. Keep typing to filter: `/todo`, `/col`, `/emb`.
+- **Hover a block and click `+`** to add one below it.
+- **Or type Markdown** at the start of a line, if your fingers already know it:
 
 | Type                             | To get            |
 | -------------------------------- | ----------------- |
@@ -22,22 +22,22 @@ Everything on a page is a block: a paragraph, a heading, a list, a table. You ca
 
 ## Moving and changing blocks
 
-Hover a block to see the `⋮⋮` handle on its left.
+Hover a block and grab the `⋮⋮` handle on its left.
 
-- **Drag** the handle to move the block.
-- **Click** it to open the block menu: **Turn into**, **Color**, **Duplicate** (`⌘D`) and **Delete**. Type in the menu's search box to find an action.
-- `⌘⌥0` to `⌘⌥8` turn the current block into another type. See [[Keyboard shortcuts]].
+- **Drag** it to move the block.
+- **Click** it for **Turn into**, **Color**, **Duplicate** (`⌘D`) and **Delete**. The menu has a search box, too.
+- `⌘⌥0` to `⌘⌥8` switch the block's type without the mouse. See [[Keyboard shortcuts]].
 
 ## Every block
 
 ### Text and headings
 
-Plain text is a paragraph. There are three levels of heading, and headings make up the outline on the right of the page.
+Plain text is a paragraph. Three levels of heading build the outline on the right.
 
 ### Lists
 
 - Bulleted lists
-  - Press Tab to nest an item, and Shift-Tab to move it back out
+  - Tab nests an item, Shift-Tab brings it back
 - Another item
 
 1. Numbered lists
@@ -51,9 +51,7 @@ Plain text is a paragraph. There are three levels of heading, and headings make 
 <details>
 <summary>Click the arrow to open this toggle</summary>
 
-Toggles hide content until you need it. Anything can go inside, including lists, tables and code.
-
-Whether a toggle is open or closed is saved with the page.
+Toggles keep things tucked away until you need them. Anything fits inside, and open or closed is remembered.
 
 </details>
 
@@ -64,17 +62,17 @@ Whether a toggle is open or closed is saved with the page.
 ### Callout
 
 > [!yellow] 💡
-> Callouts make something stand out. Click the icon to change it, and use **Color** in the block menu to change the background. See [[Formatting and colours]].
+> Callouts make things stand out. Click the icon to change it, and pick a background under **Color** in the block menu. See [[Formatting and colours]].
 
 ### Divider
 
-A divider is a line across the page:
+A line across the page:
 
 ---
 
 ### Table
 
-`/Table` adds a table with a header row. Tab moves to the next cell, and adds a new row when you're in the last one.
+`/Table` adds one with a header row. Tab moves to the next cell, and adds a row at the end.
 
 | Star       | Constellation | Colour |
 | ---------- | ------------- | ------ |
@@ -92,33 +90,45 @@ const greet = (name) => `Hello, ${name}!`;
 
 ### Image
 
-`/Image`, then paste a link to an image and click **Embed image**. Images that come in with an import are copied into the workspace's `.assets/` folder.
+Paste an image or drag one in, and it's copied into the workspace's hidden `.assets/` folder, so it lives (and syncs) with your pages. `/Image` works too: **Upload** a file, or paste a link and click **Embed image**.
+
+### Bookmarks and embeds
+
+Paste a link on an empty line and Betelgeuse asks how you'd like it:
+
+- **Link** keeps it as text. Keep typing or press `Esc` and that's what you get.
+- **Bookmark** turns it into a card with the page's title, description and image.
+- **Embed** puts the thing itself in your page: YouTube, Vimeo, Loom, Spotify, Figma, CodePen, Google Docs and Maps, OpenStreetMap, PDFs, or any site that allows it. Sites that refuse get a bookmark instead.
+
+`/Bookmark` and `/Embed` ask for the address. Changed your mind? Hover the card and pick another view, or use **Show as** in the block menu.
+
+Cards fetch their title and image from the linked site (the web app asks our server, since browsers can't read other sites). Prefer not? **Settings → Privacy** can stop that, and make embeds wait for a click.
 
 ### Columns
 
 <div class="columns">
 <div class="column">
 
-`/2 columns`, `/3 columns` and `/4 columns` lay blocks out side by side.
+`/2 columns`, `/3 columns` and `/4 columns` put blocks side by side.
 
 </div>
 <div class="column">
 
-Each column holds any blocks you like, such as lists, callouts or code.
+Each column takes any blocks you like: lists, callouts, code.
 
 </div>
 </div>
 
 ### Pages, links and databases
 
-- `/Page` creates a sub-page and links to it where you typed. See [[Pages and sub-pages]].
-- `/Link to page` links to a page that already exists, the same as typing `[[`. See [[Links and backlinks]].
-- `/Database – Inline` creates a database and shows it inside the page. `/Database – Full page` creates it as a sub-page. See [[Databases]].
-- `/Date or reminder` inserts today's date.
+- `/Page` makes a sub-page right where you typed. See [[Pages and sub-pages]].
+- `/Link to page` links an existing page, same as typing `[[`. See [[Links and backlinks]].
+- `/Database – Inline` puts a database inside the page; `/Database – Full page` makes it a sub-page. See [[Databases]].
+- `/Date or reminder` drops in today's date.
 
 ## How blocks are stored
 
-Each block has a Markdown form that other editors can read. Open this page's file in a text editor to see them for yourself.
+Every block has a Markdown form that other apps understand. Open this page's file in a text editor and see for yourself.
 
 | Block           | Markdown                                                 |
 | --------------- | -------------------------------------------------------- |
@@ -133,9 +143,11 @@ Each block has a Markdown form that other editors can read. Open this page's fil
 | Divider         | `---`                                                    |
 | Code            | Three backticks and the language                         |
 | Image           | `![description](link)`                                   |
+| Bookmark        | `[Page title](link "bookmark")`                          |
+| Embed           | `![Video title](link "embed")`                           |
 | Page link       | `[[Ideas]]`                                              |
 | Inline database | `![[Roadmap]]`                                           |
 | Colour          | `<span data-color="red">…</span>`                        |
 
 > [!gray] 📁
-> Opening and saving a page doesn't reformat it, so your git history only shows real changes. See [[Your files on disk]].
+> Opening and saving a page never reformats it, so your git history shows only real changes. See [[Your files on disk]].

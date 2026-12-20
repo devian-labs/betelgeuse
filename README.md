@@ -24,8 +24,10 @@ A beautiful workspace for notes, docs and databases that stays yours. Every page
 
 ## Install
 
+**Windows**: get it from the [Microsoft Store](https://apps.microsoft.com/detail/9N4HT5BDLW75) (listed as *Betelgeuse Notes*), which installs without a warning and keeps it up to date.
+
 **Download** the latest version for macOS, Windows or Linux from [Releases](https://github.com/devian-labs/betelgeuse/releases/latest).
-The builds aren't code-signed yet, so the first time you open the app, your OS asks you to confirm.
+These builds aren't code-signed yet, so the first time you open the app, your OS asks you to confirm.
 
 - **macOS:** System Settings → Privacy & Security → **Open Anyway**
 - **Windows:** **More info** → **Run anyway**
