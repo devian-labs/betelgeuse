@@ -40,4 +40,6 @@ scraper = { version = "0.27", default-features = false }
 tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+# Remembers the window's size, position and maximized state between launches.
+tauri-plugin-window-state = "2"
 ureq = "3"
