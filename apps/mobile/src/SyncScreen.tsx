@@ -132,10 +132,14 @@ function Connected() {
 
 /** Recognises the repository typed in, to confirm it and to link to the right token page. */
 function parseRepo(raw: string): { host: string; repo: string; provider: string; tokenUrl?: string } | null {
-  const url = raw.trim().replace(/^ssh:\/\//, "");
+  const url = raw.trim().replace(/^ssh:\/\//, "").replace(/[?#].*$/, "");
   const m = /^(?:https:\/\/|git@)?([^/:\s]+\.[^/:\s]+)[/:]([^\s]+?)(?:\.git)?\/?$/.exec(url);
   if (!m) return null;
-  const [, host, repo] = m;
+  const host = m[1].toLowerCase().replace(/^www\.github\.com$/, "github.com");
+  // A GitHub page copied from the browser (".../tree/main") is its repository, as sync.rs reads it.
+  const parts = m[2].split("/").filter(Boolean);
+  if (host === "github.com" && parts.length < 2) return null;
+  const repo = host === "github.com" ? parts.slice(0, 2).join("/").replace(/\.git$/, "") : m[2];
   if (host === "github.com") return { host, repo, provider: "GitHub", tokenUrl: "https://github.com/settings/personal-access-tokens/new" };
   if (host === "gitlab.com") return { host, repo, provider: "GitLab", tokenUrl: "https://gitlab.com/-/user_settings/personal_access_tokens" };
   if (host === "bitbucket.org") return { host, repo, provider: "Bitbucket" };

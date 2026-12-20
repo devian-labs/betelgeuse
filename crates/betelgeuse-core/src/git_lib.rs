@@ -61,18 +61,56 @@ fn open(vault: &Path) -> Result<Repository, String> {
 }
 
 /// HTTPS remotes only. An SSH address of the kind the desktop app may use
-/// (`git@github.com:me/notes.git`) becomes its HTTPS form.
+/// (`git@github.com:me/notes.git`) becomes its HTTPS form, and a GitHub page's address copied
+/// from the browser becomes its repository's (see `tidy`).
 pub fn https_url(url: &str) -> Result<String, String> {
     let url = url.trim();
-    if url.starts_with("https://") || url.starts_with("file://") {
+    if url.starts_with("file://") {
         return Ok(url.to_string());
+    }
+    if url.starts_with("https://") {
+        return Ok(tidy(url));
     }
     if let Some(rest) = url.strip_prefix("git@").or_else(|| url.strip_prefix("ssh://git@")) {
         if let Some((host, path)) = rest.split_once(':').or_else(|| rest.split_once('/')) {
-            return Ok(format!("https://{host}/{}", path.trim_start_matches('/')));
+            return Ok(tidy(&format!("https://{host}/{}", path.trim_start_matches('/'))));
         }
     }
     Err("Use the repository's https:// address".into())
+}
+
+/// A `?query`, `#anchor` and trailing slash go. On GitHub, so does whatever page of the repository
+/// was open (`/tree/main`, `/blob/main/notes.md`): git asks for `/owner/name/tree/main/info/refs`
+/// otherwise, which GitHub answers with a 404.
+fn tidy(url: &str) -> String {
+    let url = url.split(['?', '#']).next().unwrap_or(url).trim_end_matches('/');
+    let rest = &url["https://".len()..];
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    if host.eq_ignore_ascii_case("github.com") || host.eq_ignore_ascii_case("www.github.com") {
+        let mut parts = path.split('/').filter(|p| !p.is_empty());
+        if let (Some(owner), Some(name)) = (parts.next(), parts.next()) {
+            return format!("https://github.com/{owner}/{}.git", name.trim_end_matches(".git"));
+        }
+    }
+    url.to_string()
+}
+
+/// libgit2's error from talking to the remote, with the HTTP statuses a host answers a token it
+/// won't take with put in words. GitHub answers a token that can't see a private repository
+/// "not found", as it does for one that doesn't exist (and 401 only when there's no token).
+fn remote_err(e: git2::Error) -> String {
+    let message = e.message();
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("status code: 404") {
+        return "The repository wasn't found with this access token. Check the address, and that the token was given this repository (a token that can't reach a private repository gets \"not found\")".into();
+    }
+    if lower.contains("status code: 403") {
+        return "The repository turned the access token away: give the token read and write access to the repository's contents".into();
+    }
+    if lower.contains("status code: 401") {
+        return "The repository didn't accept the access token: it may have expired or been revoked".into();
+    }
+    message.to_string()
 }
 
 /// libgit2 otherwise waits forever on a connection that stops sending, leaving a sync spinning.
@@ -447,7 +485,7 @@ pub fn disconnect(vault: &Path) -> Result<(), String> {
 /// The branch the remote's HEAD points at, or `None` for an empty repository.
 fn remote_default_branch(repo: &Repository, auth: &Auth) -> Result<Option<String>, String> {
     let mut remote = repo.find_remote("origin").map_err(err)?;
-    let conn = remote.connect_auth(Direction::Fetch, Some(callbacks(auth)), None).map_err(err)?;
+    let conn = remote.connect_auth(Direction::Fetch, Some(callbacks(auth)), None).map_err(remote_err)?;
     let heads: Vec<String> = conn.list().map_err(err)?.iter().map(|h| h.name().to_string()).collect();
     let default = conn.default_branch().ok().and_then(|b| b.as_str().ok().map(str::to_string));
     let branch = default
@@ -462,7 +500,7 @@ pub fn fetch(vault: &Path, auth: &Auth) -> Result<(), String> {
     let mut remote = repo.find_remote("origin").map_err(|_| "Sync isn't set up".to_string())?;
     let mut opts = FetchOptions::new();
     opts.remote_callbacks(callbacks(auth)).download_tags(AutotagOption::None);
-    remote.fetch(&[] as &[&str], Some(&mut opts), None).map_err(err)
+    remote.fetch(&[] as &[&str], Some(&mut opts), None).map_err(remote_err)
 }
 
 /// Commits local edits, then brings in what `fetch` downloaded: a fast-forward, or a merge commit
@@ -577,7 +615,7 @@ pub fn push(vault: &Path, auth: &Auth) -> Result<(), String> {
         let mut opts = PushOptions::new();
         opts.remote_callbacks(cb);
         let spec = format!("refs/heads/{branch}:refs/heads/{branch}");
-        remote.push(&[spec.as_str()], Some(&mut opts)).map_err(err)?;
+        remote.push(&[spec.as_str()], Some(&mut opts)).map_err(remote_err)?;
     }
     if let Some(reason) = rejected {
         return Err(format!("The remote didn't take the changes ({reason}); sync again"));
@@ -803,8 +841,15 @@ mod tests {
     fn https_urls() {
         assert_eq!(https_url("git@github.com:me/notes.git").unwrap(), "https://github.com/me/notes.git");
         assert_eq!(https_url("ssh://git@gitlab.com/me/notes.git").unwrap(), "https://gitlab.com/me/notes.git");
-        assert_eq!(https_url(" https://github.com/me/notes ").unwrap(), "https://github.com/me/notes");
+        assert_eq!(https_url(" https://github.com/me/notes ").unwrap(), "https://github.com/me/notes.git");
         assert!(https_url("notes").is_err());
+        // A GitHub page copied from the browser is its repository.
+        for page in ["https://github.com/me/notes/", "https://www.github.com/me/notes", "https://github.com/me/notes/tree/main", "https://github.com/me/notes/blob/main/a.md#L3", "https://github.com/me/notes?tab=readme", "https://github.com/me/notes.git/"] {
+            assert_eq!(https_url(page).unwrap(), "https://github.com/me/notes.git", "{page}");
+        }
+        // Other hosts keep their path (GitLab groups nest), less a trailing slash.
+        assert_eq!(https_url("https://gitlab.com/team/sub/notes/").unwrap(), "https://gitlab.com/team/sub/notes");
+        assert_eq!(https_url("file:///tmp/notes").unwrap(), "file:///tmp/notes");
     }
 
     #[test]
